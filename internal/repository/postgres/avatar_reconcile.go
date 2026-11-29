@@ -1,10 +1,18 @@
 package postgres
 
-import "context"
+import (
+	"context"
+
+	pg "github.com/go-jet/jet/v2/postgres"
+)
 
 // Reconcile обходит не более 100 пользователей; failed события требуют явного replay.
 func (r *AvatarOutbox) Reconcile(ctx context.Context, after string) (string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id::text FROM users WHERE ($1='' OR id>NULLIF($1,'')::uuid) ORDER BY id LIMIT 100`, after)
+	page := pg.SELECT(pg.CAST(accounts.ID).AS_TEXT()).FROM(accounts)
+	if after != "" {
+		page = page.WHERE(accounts.ID.GT(uuidParam(after)))
+	}
+	rows, err := queryRows(ctx, r.pool, page.ORDER_BY(accounts.ID.ASC()).LIMIT(100))
 	if err != nil {
 		return after, err
 	}
@@ -29,10 +37,11 @@ func (r *AvatarOutbox) Reconcile(ctx context.Context, after string) (string, err
 		if err != nil {
 			return after, err
 		}
-		_, err = tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, id)
+		_, err = execStmt(ctx, tx, pg.SELECT(accounts.ID).FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(id))).FOR(pg.UPDATE()))
 		if err == nil {
-			_, err = tx.Exec(ctx, `SELECT users_replay_avatar(u.id) FROM users u WHERE u.id=$1 AND NOT EXISTS (
-   SELECT 1 FROM user_outbox_events e WHERE e.aggregate_id=u.id AND e.event_type='user.avatar_changed' AND e.payload->>'version'=u.avatar_version::text)`, id)
+			_, err = execStmt(ctx, tx, pg.SELECT(pg.Func("users_replay_avatar", accounts.ID)).FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(id)).AND(pg.NOT(pg.EXISTS(
+				pg.SELECT(events.ID).FROM(events).WHERE(pg.AND(events.AggregateID.EQ(accounts.ID), avatarKind(),
+					jsonField(events.Payload, "version").EQ(pg.CAST(accounts.AvatarVersion).AS_TEXT()))))))))
 		}
 		if err != nil {
 			_ = tx.Rollback(ctx)
@@ -53,7 +62,11 @@ func (r *AvatarOutbox) Reconcile(ctx context.Context, after string) (string, err
 
 func (r *AvatarOutbox) Exhausted(ctx context.Context) (int64, error) {
 	var count int64
-	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM user_outbox_events WHERE event_type='user.avatar_changed' AND status='failed'`).Scan(&count)
+	err := queryRow(ctx, r.pool, pg.SELECT(pg.COUNT(pg.STAR)).FROM(events).WHERE(avatarKind().AND(events.Status.EQ(pg.Text("failed"))))).Scan(&count)
 
 	return count, err
+}
+
+func jsonField(value pg.StringExpression, key string) pg.StringExpression {
+	return pg.StringExp(pg.CustomExpression(value, pg.Token("->>"), pg.Text(key)))
 }

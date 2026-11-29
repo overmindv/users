@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/overmindv/users/internal/adapter/postgres/generated/table"
 )
 
 type RecoveryMail struct {
@@ -15,17 +17,13 @@ type RecoveryMail struct {
 }
 type RecoveryOutbox struct{ pool *pgxpool.Pool }
 
+var mailQueue = table.RecoveryMailOutbox.FromSchema("")
+
 func NewRecoveryOutbox(pool *pgxpool.Pool) *RecoveryOutbox { return &RecoveryOutbox{pool: pool} }
 
 func (o *RecoveryOutbox) Claim(ctx context.Context) (RecoveryMail, bool, error) {
 	mail := RecoveryMail{ClaimToken: uuid.NewString()}
-	err := o.pool.QueryRow(ctx, `WITH candidate AS (
-		SELECT m.id FROM recovery_mail_outbox m JOIN user_recovery_tokens t ON t.token_hash=m.token_hash
-		WHERE m.sent_at IS NULL AND NOT m.exhausted AND m.attempts<8 AND m.next_attempt_at<=clock_timestamp()
-		AND (m.lease_until IS NULL OR m.lease_until<=clock_timestamp()) AND t.used_at IS NULL AND t.expires_at>clock_timestamp()
-		ORDER BY m.next_attempt_at,m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED
-	) UPDATE recovery_mail_outbox m SET claim_token=$1,lease_until=clock_timestamp()+interval '1 minute',attempts=m.attempts+1
-	FROM candidate c WHERE m.id=c.id RETURNING m.id,m.payload`, mail.ClaimToken).Scan(&mail.ID, &mail.Payload)
+	err := queryRow(ctx, o.pool, claimRecoveryMail(mail.ClaimToken)).Scan(&mail.ID, &mail.Payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RecoveryMail{}, false, nil
 	}
@@ -34,31 +32,50 @@ func (o *RecoveryOutbox) Claim(ctx context.Context) (RecoveryMail, bool, error) 
 }
 
 func (o *RecoveryOutbox) Complete(ctx context.Context, mail RecoveryMail) error {
-	_, err := o.pool.Exec(ctx, `UPDATE recovery_mail_outbox SET sent_at=clock_timestamp(),payload=''::bytea,claim_token=NULL,lease_until=NULL
-		WHERE id=$1 AND claim_token=$2 AND lease_until>clock_timestamp()`, mail.ID, mail.ClaimToken)
+	_, err := execStmt(ctx, o.pool, mailQueue.UPDATE(mailQueue.SentAt, mailQueue.Payload, mailQueue.ClaimToken, mailQueue.LeaseUntil).
+		SET(clockNow(), pg.Bytea([]byte{}), pg.NULL, pg.NULL).WHERE(liveMail(mail)))
 
 	return err
 }
 
 func (o *RecoveryOutbox) Retry(ctx context.Context, mail RecoveryMail) error {
-	_, err := o.pool.Exec(ctx, `UPDATE recovery_mail_outbox SET exhausted=(attempts>=8),
-		next_attempt_at=clock_timestamp()+LEAST(900,5*power(2,attempts)) * interval '1 second',claim_token=NULL,lease_until=NULL
-		WHERE id=$1 AND claim_token=$2 AND lease_until>clock_timestamp()`, mail.ID, mail.ClaimToken)
+	seconds := pg.FloatExp(pg.LEAST(pg.Int(900), pg.POWER(pg.Int(2), mailQueue.Attempts).MUL(pg.Float(5))))
+	_, err := execStmt(ctx, o.pool, mailQueue.UPDATE(mailQueue.Exhausted, mailQueue.NextAttemptAt, mailQueue.ClaimToken, mailQueue.LeaseUntil).
+		SET(mailQueue.Attempts.GT_EQ(pg.Int(8)), clockNow().ADD(pg.INTERVAL(1, pg.SECOND).MUL(seconds)), pg.NULL, pg.NULL).WHERE(liveMail(mail)))
 
 	return err
 }
 
 func (o *RecoveryOutbox) Cleanup(ctx context.Context) error {
-	_, err := o.pool.Exec(ctx, `WITH expired AS (
-		SELECT token_hash FROM user_recovery_tokens WHERE expires_at<=clock_timestamp() OR used_at IS NOT NULL
-		ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
-	) DELETE FROM user_recovery_tokens t USING expired e WHERE t.token_hash=e.token_hash`)
+	expired := pg.CTE("expired")
+	pick := pg.SELECT(recoveryTokens.TokenHash).FROM(recoveryTokens).
+		WHERE(recoveryTokens.ExpiresAt.LT_EQ(clockNow()).OR(recoveryTokens.UsedAt.IS_NOT_NULL())).
+		ORDER_BY(recoveryTokens.ExpiresAt.ASC()).LIMIT(1000).FOR(pg.UPDATE().SKIP_LOCKED())
+	remove := recoveryTokens.DELETE().WHERE(recoveryTokens.TokenHash.IN(pg.SELECT(recoveryTokens.TokenHash.From(expired)).FROM(expired)))
+	_, err := execStmt(ctx, o.pool, pg.WITH(expired.AS(pick))(remove))
 	if err != nil {
 		return err
 	}
-	_, err = o.pool.Exec(ctx, `UPDATE recovery_mail_outbox SET exhausted=true,payload=''::bytea WHERE id IN (
-		SELECT id FROM recovery_mail_outbox WHERE attempts>=8 AND NOT exhausted AND sent_at IS NULL
-		AND lease_until<=clock_timestamp() LIMIT 1000 FOR UPDATE SKIP LOCKED)`)
+	_, err = execStmt(ctx, o.pool, mailQueue.UPDATE(mailQueue.Exhausted, mailQueue.Payload).SET(true, pg.Bytea([]byte{})).WHERE(mailQueue.ID.IN(
+		pg.SELECT(mailQueue.ID).FROM(mailQueue).WHERE(pg.AND(mailQueue.Attempts.GT_EQ(pg.Int(8)), pg.NOT(mailQueue.Exhausted), mailQueue.SentAt.IS_NULL(), mailQueue.LeaseUntil.LT_EQ(clockNow()))).
+			LIMIT(1000).FOR(pg.UPDATE().SKIP_LOCKED()))))
 
 	return err
+}
+
+func liveMail(mail RecoveryMail) pg.BoolExpression {
+	return pg.AND(mailQueue.ID.EQ(uuidParam(mail.ID)), mailQueue.ClaimToken.EQ(uuidParam(mail.ClaimToken)), mailQueue.LeaseUntil.GT(clockNow()))
+}
+
+func claimRecoveryMail(token string) pg.Statement {
+	candidate := pg.CTE("candidate")
+	pick := pg.SELECT(mailQueue.ID).FROM(mailQueue.INNER_JOIN(recoveryTokens, recoveryTokens.TokenHash.EQ(mailQueue.TokenHash))).
+		WHERE(pg.AND(mailQueue.SentAt.IS_NULL(), pg.NOT(mailQueue.Exhausted), mailQueue.Attempts.LT(pg.Int(8)), mailQueue.NextAttemptAt.LT_EQ(clockNow()),
+			mailQueue.LeaseUntil.IS_NULL().OR(mailQueue.LeaseUntil.LT_EQ(clockNow())), recoveryTokens.UsedAt.IS_NULL(), recoveryTokens.ExpiresAt.GT(clockNow()))).
+		ORDER_BY(mailQueue.NextAttemptAt.ASC(), mailQueue.ID.ASC()).LIMIT(1).FOR(pg.UPDATE().OF(mailQueue).SKIP_LOCKED())
+	claim := mailQueue.UPDATE(mailQueue.ClaimToken, mailQueue.LeaseUntil, mailQueue.Attempts).
+		SET(uuidParam(token), clockNow().ADD(pg.INTERVAL(1, pg.MINUTE)), mailQueue.Attempts.ADD(pg.Int(1))).
+		FROM(candidate).WHERE(mailQueue.ID.EQ(mailQueue.ID.From(candidate))).RETURNING(mailQueue.ID, mailQueue.Payload)
+
+	return pg.WITH(candidate.AS(pick))(claim)
 }
