@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -54,15 +55,7 @@ func (t *LoginThrottler) Check(ctx context.Context, email, ip string) (bool, err
 		{"email", strings.ToLower(strings.TrimSpace(email)), t.emailLimit},
 	} {
 		var attempts int
-		err = tx.QueryRow(ctx, `
-   INSERT INTO login_throttle_buckets (scope, key_hash, attempts, expires_at)
-   VALUES ($1, $2, 1, statement_timestamp() + $3 * interval '1 millisecond')
-   ON CONFLICT (scope, key_hash) DO UPDATE SET
-    attempts = CASE WHEN login_throttle_buckets.expires_at <= statement_timestamp() THEN 1
-      ELSE LEAST(login_throttle_buckets.attempts + 1, $4 + 1) END,
-    expires_at = CASE WHEN login_throttle_buckets.expires_at <= statement_timestamp()
-      THEN statement_timestamp() + $3 * interval '1 millisecond' ELSE login_throttle_buckets.expires_at END
-   RETURNING attempts`, bucket.scope, t.digest(bucket.scope, bucket.key), t.window.Milliseconds(), bucket.limit).Scan(&attempts)
+		err = queryRow(ctx, tx, consumeBucket(bucket.scope, t.digest(bucket.scope, bucket.key), bucket.limit, t.window.Milliseconds())).Scan(&attempts)
 		if err != nil {
 			return false, fmt.Errorf("consume login throttle: %w", err)
 		}
@@ -81,8 +74,7 @@ func (t *LoginThrottler) Check(ctx context.Context, email, ip string) (bool, err
 
 // ResetEmail сбрасывает только email: успешный вход не обнуляет ограничение IP.
 func (t *LoginThrottler) ResetEmail(ctx context.Context, email string) error {
-	_, err := t.pool.Exec(ctx, `DELETE FROM login_throttle_buckets WHERE scope='email' AND key_hash=$1`,
-		t.digest("email", strings.ToLower(strings.TrimSpace(email))))
+	_, err := execStmt(ctx, t.pool, buckets.DELETE().WHERE(buckets.Scope.EQ(pg.Text("email")).AND(buckets.KeyHash.EQ(pg.Text(t.digest("email", strings.ToLower(strings.TrimSpace(email))))))))
 	if err != nil {
 		return fmt.Errorf("reset login throttle: %w", err)
 	}
@@ -92,13 +84,25 @@ func (t *LoginThrottler) ResetEmail(ctx context.Context, email string) error {
 
 // Cleanup удаляет ограниченный пакет, не блокируя активные запросы и другие реплики.
 func (t *LoginThrottler) Cleanup(ctx context.Context) error {
-	_, err := t.pool.Exec(ctx, `DELETE FROM login_throttle_buckets WHERE (scope, key_hash) IN (
-  SELECT scope, key_hash FROM login_throttle_buckets WHERE expires_at <= statement_timestamp()
-  ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
- )`)
+	_, err := execStmt(ctx, t.pool, buckets.DELETE().WHERE(pg.ROW(buckets.Scope, buckets.KeyHash).IN(
+		pg.SELECT(buckets.Scope, buckets.KeyHash).FROM(buckets).WHERE(buckets.ExpiresAt.LT_EQ(statementNow())).
+			ORDER_BY(buckets.ExpiresAt.ASC()).LIMIT(1000).FOR(pg.UPDATE().SKIP_LOCKED()))))
 	if err != nil {
 		return fmt.Errorf("cleanup login throttle: %w", err)
 	}
 
 	return nil
+}
+
+func statementNow() pg.TimestampzExpression { return pg.TimestampzExp(pg.Func("statement_timestamp")) }
+
+func consumeBucket(scope, key string, limit int, millis int64) pg.Statement {
+	until := statementNow().ADD(pg.INTERVAL(1, pg.MILLISECOND).MUL(pg.Int64(millis)))
+	expired := buckets.ExpiresAt.LT_EQ(statementNow())
+	attempts := pg.CASE().WHEN(expired).THEN(pg.Int(1)).ELSE(pg.LEAST(buckets.Attempts.ADD(pg.Int(1)), pg.Int(int64(limit)+1)))
+	expiry := pg.CASE().WHEN(expired).THEN(until).ELSE(buckets.ExpiresAt)
+
+	return buckets.INSERT(buckets.Scope, buckets.KeyHash, buckets.Attempts, buckets.ExpiresAt).VALUES(scope, key, 1, until).
+		ON_CONFLICT(buckets.Scope, buckets.KeyHash).DO_UPDATE(pg.SET(buckets.Attempts.SET(pg.IntExp(attempts)), buckets.ExpiresAt.SET(pg.TimestampzExp(expiry)))).
+		RETURNING(buckets.Attempts)
 }

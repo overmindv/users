@@ -55,6 +55,11 @@ jobs:
       - name: Run PostgreSQL integration tests
         run: make ctest COMPONENT_TEST_DSN='postgres://postgres:postgres@localhost:5432/users?sslmode=disable'
 
+      - name: Check generated Users schema
+        env:
+          JET_DATABASE_DSN: postgres://postgres:postgres@localhost:5432/users?sslmode=disable
+        run: make jet-check
+
   build:
     runs-on: ubuntu-latest
     steps:

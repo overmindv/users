@@ -7,8 +7,18 @@ import (
 	"errors"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
+	"github.com/overmindv/users/internal/adapter/postgres/generated/table"
 	"github.com/overmindv/users/internal/domain"
+)
+
+var (
+	requests    = table.PrivacyRequests.FromSchema("")
+	steps       = table.PrivacyOwnerSteps.FromSchema("")
+	exportPages = table.PrivacyExportPages.FromSchema("")
+	counter     = table.PrivacyDeletionCounter.FromSchema("")
+	ledger      = table.PrivacyDeletionLedger.FromSchema("")
 )
 
 const (
@@ -25,7 +35,8 @@ func (r *UserRepository) PreparePrivacy(ctx context.Context, in domain.PrivacyPr
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var valid bool
-	err = tx.QueryRow(ctx, `SELECT password_hash=$2 AND security_version=$3 AND deleted_at IS NULL FROM users WHERE id=$1 FOR UPDATE`, in.UserID, in.PasswordHash, in.SecurityVersion).Scan(&valid)
+	err = queryRow(ctx, tx, pg.SELECT(pg.AND(accounts.PasswordHash.EQ(pg.Text(in.PasswordHash)), accounts.SecurityVersion.EQ(pg.Int(in.SecurityVersion)), accounts.DeletedAt.IS_NULL())).
+		FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(in.UserID))).FOR(pg.UPDATE())).Scan(&valid)
 	if err != nil || !valid {
 		return domain.PrivacyRequest{}, domain.ErrUnauthorized
 	}
@@ -33,16 +44,18 @@ func (r *UserRepository) PreparePrivacy(ctx context.Context, in domain.PrivacyPr
 		return domain.PrivacyRequest{}, err
 	}
 	var count int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM privacy_requests WHERE user_id=$1 AND created_at>clock_timestamp()-interval '1 day'`, in.UserID).Scan(&count); err != nil {
+	if err = queryRow(ctx, tx, pg.SELECT(pg.COUNT(pg.STAR)).FROM(requests).WHERE(requests.UserID.EQ(uuidParam(in.UserID)).
+		AND(requests.CreatedAt.GT(clockNow().SUB(pg.INTERVAL(1, pg.DAY)))))).Scan(&count); err != nil {
 		return domain.PrivacyRequest{}, err
 	}
 	if count >= 5 {
 		return domain.PrivacyRequest{}, domain.ErrTooManyRequests
 	}
-	if _, err = tx.Exec(ctx, `UPDATE privacy_requests SET state='expired' WHERE user_id=$1 AND kind=$2 AND state='awaiting_confirmation'`, in.UserID, in.Kind); err != nil {
+	if _, err = execStmt(ctx, tx, requests.UPDATE(requests.State).SET("expired").WHERE(pg.AND(requests.UserID.EQ(uuidParam(in.UserID)), requests.Kind.EQ(pg.Text(in.Kind)), requests.State.EQ(pg.Text("awaiting_confirmation"))))); err != nil {
 		return domain.PrivacyRequest{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO privacy_requests(id,user_id,session_id,security_version,kind,receipt_hash) VALUES($1,$2,$3,$4,$5,$6)`, in.ID, in.UserID, in.SessionID, in.SecurityVersion, in.Kind, in.ReceiptHash)
+	_, err = execStmt(ctx, tx, requests.INSERT(requests.ID, requests.UserID, requests.SessionID, requests.SecurityVersion, requests.Kind, requests.ReceiptHash).
+		VALUES(in.ID, in.UserID, in.SessionID, in.SecurityVersion, in.Kind, pg.Bytea(in.ReceiptHash)))
 	if err != nil {
 		return domain.PrivacyRequest{}, err
 	}
@@ -55,7 +68,8 @@ func (r *UserRepository) PreparePrivacy(ctx context.Context, in domain.PrivacyPr
 
 func privacySession(ctx context.Context, tx pgx.Tx, userID, sessionID string, version int64) error {
 	var active bool
-	err := tx.QueryRow(ctx, `SELECT true FROM user_sessions WHERE id=$1 AND user_id=$2 AND security_version=$3 AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE`, sessionID, userID, version).Scan(&active)
+	err := queryRow(ctx, tx, pg.SELECT(pg.Bool(true)).FROM(sessions).WHERE(pg.AND(sessions.ID.EQ(uuidParam(sessionID)), sessions.UserID.EQ(uuidParam(userID)),
+		sessions.SecurityVersion.EQ(pg.Int(version)), sessions.RevokedAt.IS_NULL(), sessions.ExpiresAt.GT(clockNow()))).FOR(pg.UPDATE())).Scan(&active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrUnauthorized
 	}
@@ -65,7 +79,7 @@ func privacySession(ctx context.Context, tx pgx.Tx, userID, sessionID string, ve
 
 func (r *UserRepository) ConfirmPrivacy(ctx context.Context, id string, proof []byte) (domain.PrivacyRequest, error) {
 	var userID string
-	if err := r.pool.QueryRow(ctx, `SELECT user_id FROM privacy_requests WHERE id=$1`, id).Scan(&userID); err != nil {
+	if err := queryRow(ctx, r.pool, pg.SELECT(requests.UserID).FROM(requests).WHERE(requests.ID.EQ(uuidParam(id)))).Scan(&userID); err != nil {
 		return domain.PrivacyRequest{}, domain.ErrPrivacyRequest
 	}
 	tx, err := r.securityTx(domain.WithAuditActor(ctx, userID))
@@ -75,7 +89,7 @@ func (r *UserRepository) ConfirmPrivacy(ctx context.Context, id string, proof []
 	defer func() { _ = tx.Rollback(ctx) }()
 	var version int64
 	var deleted *time.Time
-	if err = tx.QueryRow(ctx, `SELECT security_version,deleted_at FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&version, &deleted); err != nil {
+	if err = queryRow(ctx, tx, pg.SELECT(accounts.SecurityVersion, accounts.DeletedAt).FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(userID))).FOR(pg.UPDATE())).Scan(&version, &deleted); err != nil {
 		return domain.PrivacyRequest{}, err
 	}
 	var kind, state, session string
@@ -83,7 +97,8 @@ func (r *UserRepository) ConfirmPrivacy(ctx context.Context, id string, proof []
 	var digest []byte
 	var confirmUntil, expires time.Time
 	var confirmed *time.Time
-	err = tx.QueryRow(ctx, `SELECT kind,state,session_id,security_version,receipt_hash,confirm_until,expires_at,confirmed_at FROM privacy_requests WHERE id=$1 FOR UPDATE`, id).Scan(&kind, &state, &session, &expected, &digest, &confirmUntil, &expires, &confirmed)
+	err = queryRow(ctx, tx, pg.SELECT(requests.Kind, requests.State, requests.SessionID, requests.SecurityVersion, requests.ReceiptHash, requests.ConfirmUntil, requests.ExpiresAt, requests.ConfirmedAt).
+		FROM(requests).WHERE(requests.ID.EQ(uuidParam(id))).FOR(pg.UPDATE())).Scan(&kind, &state, &session, &expected, &digest, &confirmUntil, &expires, &confirmed)
 	if err != nil || len(proof) != 32 || subtle.ConstantTimeCompare(proof, digest) != 1 || !expires.After(time.Now()) {
 		return domain.PrivacyRequest{}, domain.ErrPrivacyRequest
 	}
@@ -109,11 +124,11 @@ func (r *UserRepository) ConfirmPrivacy(ctx context.Context, id string, proof []
 		return domain.PrivacyRequest{}, mapError(err)
 	}
 	for _, owner := range domain.PrivacyOwners {
-		if _, err = tx.Exec(ctx, `INSERT INTO privacy_owner_steps(request_id,owner) VALUES($1,$2)`, id, owner); err != nil {
+		if _, err = execStmt(ctx, tx, steps.INSERT(steps.RequestID, steps.Owner).VALUES(id, owner)); err != nil {
 			return domain.PrivacyRequest{}, err
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE privacy_requests SET state='processing',confirmed_at=clock_timestamp() WHERE id=$1`, id); err != nil {
+	if _, err = execStmt(ctx, tx, requests.UPDATE(requests.State, requests.ConfirmedAt).SET("processing", clockNow()).WHERE(requests.ID.EQ(uuidParam(id)))); err != nil {
 		return domain.PrivacyRequest{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -124,35 +139,28 @@ func (r *UserRepository) ConfirmPrivacy(ctx context.Context, id string, proof []
 }
 
 func confirmExport(ctx context.Context, tx pgx.Tx, id, userID string) error {
-	_, err := tx.Exec(ctx, `UPDATE privacy_requests SET profile=(SELECT jsonb_build_object(
- 'id',id,'email',email,'username',username,'first_name',first_name,'last_name',last_name,
- 'birth_date',birth_date,'phone',phone,'avatar_file_id',avatar_file_id,'timezone',timezone,
- 'locale',locale,'public_name',public_name,'leaderboard_visible',leaderboard_visible,'created_at',created_at)
- FROM users WHERE id=$2) WHERE id=$1`, id, userID)
+	_, err := execStmt(ctx, tx, requests.UPDATE(requests.Profile).SET(profileSnapshot(userID)).WHERE(requests.ID.EQ(uuidParam(id))))
 
 	return err
 }
 
 func confirmDeletion(ctx context.Context, tx pgx.Tx, id, userID string) error {
 	var version int64
-	err := tx.QueryRow(ctx, `UPDATE users SET deleted_at=clock_timestamp(),updated_at=clock_timestamp(),
- email='deleted+'||id::text||'@example.invalid',username='deleted_'||substr(md5(id::text),1,24),
- password_hash='deleted',first_name='',last_name='',birth_date=NULL,phone=NULL,avatar_file_id=NULL,
- roles='{}',is_superuser=false,public_name=false,leaderboard_visible=false,email_verified=false,
- timezone='UTC',locale='ru-RU' WHERE id=$1 RETURNING security_version`, userID).Scan(&version)
+	err := queryRow(ctx, tx, anonymizeAccount(userID)).Scan(&version)
 	if err != nil {
 		return err
 	}
-	for _, q := range []string{
-		`UPDATE user_sessions SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE user_id=$1`,
-		`UPDATE user_refresh_families SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE user_id=$1`,
-		`DELETE FROM user_refresh_tokens WHERE family_id IN (SELECT id FROM user_refresh_families WHERE user_id=$1)`,
-		`DELETE FROM user_recovery_tokens WHERE user_id=$1`,
-		`DELETE FROM topic_review_grants WHERE user_id=$1`,
-		`UPDATE privacy_requests SET state='expired',profile=NULL WHERE user_id=$1 AND kind='export'`,
-		`DELETE FROM privacy_export_pages WHERE request_id IN (SELECT id FROM privacy_requests WHERE user_id=$1 AND kind='export')`,
+	exports := requests.UserID.EQ(uuidParam(userID)).AND(requests.Kind.EQ(pg.Text("export")))
+	for _, q := range []pg.Statement{
+		revokeSessions(sessions.UserID.EQ(uuidParam(userID))),
+		revokeFamilies(families.UserID.EQ(uuidParam(userID))),
+		refreshTokens.DELETE().WHERE(refreshTokens.FamilyID.IN(pg.SELECT(families.ID).FROM(families).WHERE(families.UserID.EQ(uuidParam(userID))))),
+		recoveryTokens.DELETE().WHERE(recoveryTokens.UserID.EQ(uuidParam(userID))),
+		grants.DELETE().WHERE(grants.UserID.EQ(uuidParam(userID))),
+		requests.UPDATE(requests.State, requests.Profile).SET("expired", pg.NULL).WHERE(exports),
+		exportPages.DELETE().WHERE(exportPages.RequestID.IN(pg.SELECT(requests.ID).FROM(requests).WHERE(exports))),
 	} {
-		if _, err = tx.Exec(ctx, q, userID); err != nil {
+		if _, err = execStmt(ctx, tx, q); err != nil {
 			return err
 		}
 	}
@@ -162,13 +170,38 @@ func confirmDeletion(ctx context.Context, tx pgx.Tx, id, userID string) error {
 		return err
 	}
 	var position int64
-	if err = tx.QueryRow(ctx, `UPDATE privacy_deletion_counter SET position=position+1 WHERE id=true RETURNING position`).Scan(&position); err != nil {
+	if err = queryRow(ctx, tx, counter.UPDATE(counter.Position).SET(counter.Position.ADD(pg.Int(1))).WHERE(counter.ID).RETURNING(counter.Position)).Scan(&position); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO privacy_deletion_ledger(position,request_id,user_id,event) VALUES($1,$2,$3,$4)`, position, id, userID, payload); err != nil {
+	if _, err = execStmt(ctx, tx, ledger.INSERT(ledger.Position, ledger.RequestID, ledger.UserID, ledger.Event).VALUES(position, id, userID, payload)); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO user_outbox_events(id,aggregate_id,event_type,payload) VALUES($1,$2,'user.deleted.v1',$3)`, id, userID, payload)
+	_, err = execStmt(ctx, tx, events.INSERT(events.ID, events.AggregateID, events.EventType, events.Payload).VALUES(id, userID, "user.deleted.v1", payload))
 
 	return err
+}
+
+func profileSnapshot(userID string) pg.SelectStatement {
+	// Явный список полей ограничивает экспорт профиля и исключает секреты.
+	fields := []pg.Column{accounts.ID, accounts.Email, accounts.Username, accounts.FirstName, accounts.LastName,
+		accounts.BirthDate, accounts.Phone, accounts.AvatarFileID, accounts.Timezone, accounts.Locale, accounts.PublicName,
+		accounts.LeaderboardVisible, accounts.CreatedAt}
+	args := make([]pg.Expression, 0, len(fields)*2)
+	for _, field := range fields {
+		args = append(args, pg.Text(field.Name()), field)
+	}
+
+	return pg.SELECT(pg.Func("jsonb_build_object", args...)).FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(userID)))
+}
+
+func anonymizeAccount(userID string) pg.Statement {
+	id := pg.CAST(accounts.ID).AS_TEXT()
+	email := pg.Text("deleted+").CONCAT(id).CONCAT(pg.Text("@example.invalid"))
+	username := pg.Text("deleted_").CONCAT(pg.Func("substr", pg.Func("md5", id), pg.Int32(1), pg.Int32(24)))
+
+	return accounts.UPDATE(accounts.DeletedAt, accounts.UpdatedAt, accounts.Email, accounts.Username, accounts.PasswordHash,
+		accounts.FirstName, accounts.LastName, accounts.BirthDate, accounts.Phone, accounts.AvatarFileID, accounts.Roles, accounts.IsSuperuser,
+		accounts.PublicName, accounts.LeaderboardVisible, accounts.EmailVerified, accounts.Timezone, accounts.Locale).
+		SET(clockNow(), clockNow(), email, username, "deleted", "", "", pg.NULL, pg.NULL, pg.NULL, pg.StringArray([]string{}...), false,
+			false, false, false, "UTC", "ru-RU").WHERE(accounts.ID.EQ(uuidParam(userID))).RETURNING(accounts.SecurityVersion)
 }

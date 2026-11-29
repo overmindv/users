@@ -158,3 +158,63 @@ func TestRecoveryOutboxFencing(t *testing.T) {
 		t.Fatal("expired encrypted token retained", count, err)
 	}
 }
+
+func TestRecoveryChecksExpiryAfterAccountLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	pool := throttlePool(t)
+	repo := postgresrepo.NewUserRepository(pool)
+	id := uuid.NewString()
+	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.org"), Username: domain.Username("r" + id[:8]), PasswordHash: "old", Now: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.Create(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte(id))
+	if err = repo.QueueRecovery(ctx, user.Email().String(), domain.RecoveryReset, hash[:], []byte("fixture")); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	var pid int32
+	if err = holder.QueryRow(ctx, "SELECT pg_backend_pid() FROM users WHERE id=$1 FOR UPDATE", id).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- repo.ConsumeRecovery(ctx, hash[:], domain.RecoveryReset, "new") }()
+	// Ждём реальную блокировку транзакции ConsumeRecovery. В этот момент её now() уже зафиксирован.
+	for {
+		var waiting bool
+		if err = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))", pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err = <-done:
+			t.Fatalf("consume finished before unlock: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err = holder.Exec(ctx, "UPDATE user_recovery_tokens SET expires_at=clock_timestamp() WHERE token_hash=$1", hash[:]); err != nil {
+		t.Fatal(err)
+	}
+	if err = holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; !errors.Is(err, domain.ErrInvalidRecoveryToken) {
+		t.Fatalf("expired token after lock wait: %v", err)
+	}
+	var untouched bool
+	if err = pool.QueryRow(ctx, "SELECT used_at IS NULL FROM user_recovery_tokens WHERE token_hash=$1", hash[:]).Scan(&untouched); err != nil || !untouched {
+		t.Fatal("expired token consumed", err)
+	}
+}

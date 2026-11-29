@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/google/uuid"
 	"github.com/overmindv/users/internal/domain"
 )
@@ -14,13 +15,12 @@ func (r *UserRepository) PrivacyStatus(ctx context.Context, id string, proof []b
 	var result domain.PrivacyRequest
 	var digest []byte
 	var live bool
-	err := r.pool.QueryRow(ctx, `SELECT id,kind,CASE WHEN state='awaiting_confirmation' AND confirm_until<=clock_timestamp() THEN 'expired' ELSE state END,created_at,expires_at,receipt_hash,expires_at>clock_timestamp(),
- CASE WHEN kind='delete' THEN COALESCE((SELECT status FROM user_outbox_events WHERE id=privacy_requests.id),'not_queued') ELSE '' END FROM privacy_requests WHERE id=$1`, id).Scan(&result.ID, &result.Kind, &result.State, &result.CreatedAt, &result.ExpiresAt, &digest, &live, &result.Publication)
+	err := queryRow(ctx, r.pool, requestStatus(id)).Scan(&result.ID, &result.Kind, &result.State, &result.CreatedAt, &result.ExpiresAt, &digest, &live, &result.Publication)
 	if err != nil || !live || len(proof) != 32 || subtle.ConstantTimeCompare(digest, proof) != 1 {
 		return domain.PrivacyRequest{}, domain.ErrPrivacyRequest
 	}
 	result.Owners = []domain.PrivacyOwnerStatus{}
-	rows, err := r.pool.Query(ctx, `SELECT owner,state,error_code FROM privacy_owner_steps WHERE request_id=$1 ORDER BY owner`, id)
+	rows, err := queryRows(ctx, r.pool, pg.SELECT(steps.Owner, steps.State, steps.ErrorCode).FROM(steps).WHERE(steps.RequestID.EQ(uuidParam(id))).ORDER_BY(steps.Owner.ASC()))
 	if err != nil {
 		return domain.PrivacyRequest{}, err
 	}
@@ -47,16 +47,16 @@ func (r *UserRepository) AcknowledgePrivacy(ctx context.Context, id, owner, stat
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var kind string
-	if err = tx.QueryRow(ctx, `SELECT kind FROM privacy_requests WHERE id=$1 AND confirmed_at IS NOT NULL FOR UPDATE`, id).Scan(&kind); err != nil || kind != privacyDelete {
+	if err = queryRow(ctx, tx, pg.SELECT(requests.Kind).FROM(requests).WHERE(requests.ID.EQ(uuidParam(id)).AND(requests.ConfirmedAt.IS_NOT_NULL())).FOR(pg.UPDATE())).Scan(&kind); err != nil || kind != privacyDelete {
 		return domain.ErrPrivacyRequest
 	}
 	if state == privacyCompleted {
 		code = ""
 	}
-	if _, err = tx.Exec(ctx, `UPDATE privacy_owner_steps SET state=$3,error_code=$4 WHERE request_id=$1 AND owner=$2 AND state<>'completed'`, id, owner, state, code); err != nil {
+	if _, err = execStmt(ctx, tx, steps.UPDATE(steps.State, steps.ErrorCode).SET(state, code).WHERE(ownerStep(id, owner).AND(steps.State.NOT_EQ(pg.Text("completed"))))); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE privacy_requests SET state=CASE WHEN NOT EXISTS(SELECT 1 FROM privacy_owner_steps WHERE request_id=$1 AND state<>'completed') THEN 'completed' ELSE 'processing' END WHERE id=$1`, id); err != nil {
+	if _, err = execStmt(ctx, tx, requests.UPDATE(requests.State).SET(pg.CASE().WHEN(allOwnersComplete(id)).THEN(pg.Text("completed")).ELSE(pg.Text("processing"))).WHERE(requests.ID.EQ(uuidParam(id)))); err != nil {
 		return err
 	}
 
@@ -75,7 +75,7 @@ func (r *UserRepository) DeletionLedger(ctx context.Context, after, watermark in
 		return DeletionLedgerPage{}, domain.ErrPrivacyRequest
 	}
 	var current int64
-	if err := r.pool.QueryRow(ctx, `SELECT position FROM privacy_deletion_counter WHERE id=true`).Scan(&current); err != nil {
+	if err := queryRow(ctx, r.pool, pg.SELECT(counter.Position).FROM(counter).WHERE(counter.ID)).Scan(&current); err != nil {
 		return DeletionLedgerPage{}, err
 	}
 	if watermark == 0 {
@@ -88,7 +88,8 @@ func (r *UserRepository) DeletionLedger(ctx context.Context, after, watermark in
 		return DeletionLedgerPage{}, domain.ErrPrivacyRequest
 	}
 	result := DeletionLedgerPage{Watermark: watermark, NextAfter: watermark, Events: []json.RawMessage{}}
-	rows, err := r.pool.Query(ctx, `SELECT position,event FROM privacy_deletion_ledger WHERE position>$1 AND position<=$2 ORDER BY position LIMIT $3`, after, watermark, limit+1)
+	rows, err := queryRows(ctx, r.pool, pg.SELECT(ledger.Position, ledger.Event).FROM(ledger).WHERE(ledger.Position.GT(pg.Int(after)).AND(ledger.Position.LT_EQ(pg.Int(watermark)))).
+		ORDER_BY(ledger.Position.ASC()).LIMIT(int64(limit+1)))
 	if err != nil {
 		return result, err
 	}
@@ -110,4 +111,14 @@ func (r *UserRepository) DeletionLedger(ctx context.Context, after, watermark in
 	}
 
 	return result, rows.Err()
+}
+
+func requestStatus(id string) pg.Statement {
+	expired := requests.State.EQ(pg.Text("awaiting_confirmation")).AND(requests.ConfirmUntil.LT_EQ(clockNow()))
+	state := pg.CASE().WHEN(expired).THEN(pg.Text("expired")).ELSE(requests.State)
+	eventStatus := pg.SELECT(events.Status).FROM(events).WHERE(events.ID.EQ(requests.ID))
+	publication := pg.CASE().WHEN(requests.Kind.EQ(pg.Text(privacyDelete))).THEN(pg.COALESCE(pg.WRAP(eventStatus), pg.Text("not_queued"))).ELSE(pg.Text(""))
+
+	return pg.SELECT(requests.ID, requests.Kind, state, requests.CreatedAt, requests.ExpiresAt, requests.ReceiptHash,
+		requests.ExpiresAt.GT(clockNow()), publication).FROM(requests).WHERE(requests.ID.EQ(uuidParam(id)))
 }
