@@ -17,9 +17,10 @@
 - В конце приведи фактические результаты и непроверенные места; сохрани следующий шаг.
 - Не публикуй, не очищай БД и не отправляй изменения автоматически.
 
-## Jet (OVM-341)
+## Jet (OVM-342)
 
 - Сохранять `github.com/go-jet/jet/v2 v2.15.0` и tool pin; не использовать `@latest`.
 - Generated модели не править руками; изменения схемы требуют регенерации и drift check.
 - DSN передавать через `JET_DATABASE_DSN`, не печатать в командах/логах.
-- Текущий объём и переходный путь генерации описаны в разделе Jet в `README.md`.
+- Для изменения схемы выполнить `make jet-db`, `make jet-generate` и `make jet-check` на выделенной PostgreSQL fixture; команды и переменные описаны в `README.md`.
+- Runtime DML строить по generated columns с `FromSchema("")` и передавать в pgx через `execStmt`, `queryRow`, `queryRows`.

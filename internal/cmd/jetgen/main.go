@@ -38,18 +38,20 @@ func main() {
 }
 
 func usersSchema(meta metadata.Schema) template.Schema {
+	const migrations = "goose_db_version"
 	schema := template.DefaultSchema(meta).UsePath(".")
 	schema.Model.Table = func(table metadata.Table) template.TableModel {
 		model := template.DefaultTableModel(table)
-		model.Skip = table.Name == "goose_db_version"
+		model.Skip = table.Name == migrations
 
 		return model
 	}
 	schema.SQLBuilder.Table = func(table metadata.Table) template.TableSQLBuilder {
 		builder := template.DefaultTableSQLBuilder(table)
-		builder.Skip = table.Name == "goose_db_version"
+		builder.Skip = table.Name == migrations
 
 		return builder
 	}
+
 	return schema
 }

@@ -105,14 +105,38 @@ Gateway подписывает `X-Login-Client-IP` и `X-Login-Client-Time` за
 общая для его адреса; отдельное доверие proxy в этой реализации не настраивается.
 Публичная GraphQL-схема поля IP не содержит. Идентификаторы/подписи не логируются.
 
-## Jet: общая конвенция OVM-341
+## Генерация Jet из PostgreSQL
 
-Jet закреплён в `go.mod` на `v2.15.0`; CLI объявлен через `tool` и запускается
-командой `go tool jet`. Это сохраняет версию при `go mod tidy` до переноса SQL.
-Перевод repository на сгенерированные таблицы выполняется отдельно в OVM-342.
-Модели читаются из live-схемы БД владельца после миграций, коммитятся и не
-редактируются вручную. Целевой каталог: `internal/adapter/postgres/generated`.
-Сервисный `make jet-generate` и drift gate добавляются при переносе SQL;
-в OVM-341 рабочий эталон генерации и `make jet-check` реализованы в Parker.
+`make jet-db` запускает выделенную Compose-базу PostgreSQL 17 на
+`127.0.0.1:55437` и применяет миграции из `migrations/`. Для генерации
+экспортируйте DSN этой fixture в текущую оболочку. В локальной fixture роль и
+база называются `users_jet`, пароль отсутствует.
 
-Порядок генерации и проверки дрейфа: [конвенция Jet](https://github.com/overmindv/docs/blob/main/architecture/jet-generation.md).
+```sh
+make jet-db
+export JET_DATABASE_DSN='postgres://users_jet@127.0.0.1:55437/users_jet?sslmode=disable'
+make jet-generate
+make jet-check
+```
+
+Jet v2.15.0 закреплён в `go.mod` вместе с CLI tool. Генератор читает live-схему
+`JET_SCHEMA` (по умолчанию `public`). После добавления миграции примените её
+к fixture, перегенерируйте `internal/adapter/postgres/generated/{model,table}`
+и закоммитьте diff вместе с миграцией. Файлы охватывают таблицы приложения,
+за исключением служебной `goose_db_version`. Имя базы не входит в пути.
+Генерация проверяет полный набор таблиц во временном каталоге до замены
+артефакта. `make jet-check` сравнивает каталоги и завершается ошибкой при
+дрейфе. CI выполняет эту проверку после миграций и component-тестов.
+
+Repository использует generated columns и `FromSchema("")` для соблюдения
+`search_path` pgx. Jet строит statement, pgx передаёт SQL и параметры
+раздельно и управляет транзакциями. Для `ILIKE` и JSONB-оператора `->>` имена
+операторов заданы константами в Jet-выражениях. Именованные вызовы
+`clock_timestamp`, `statement_timestamp` и `set_config` сохраняют семантику
+времени и transaction-local actor. `gen_random_uuid`, `jsonb_build_object`,
+`substr`, `md5` и функция миграции `users_replay_avatar` также вызываются
+через Jet. Операнды строятся из generated columns и параметров; для сравнения
+по email/username и batch ID используются явные приведения к `citext` и
+`uuid[]`. DDL и функции триггеров принадлежат миграциям.
+
+Порядок обновления артефактов описан в [общей конвенции Jet](https://github.com/overmindv/docs/blob/main/architecture/jet-generation.md).

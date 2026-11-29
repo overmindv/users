@@ -1,10 +1,18 @@
 #!/bin/sh
 # Jet очищает выходной каталог: сначала генерируем и проверяем соседнюю копию.
 set -eu
-target=internal/adapter/postgres/generated
-mkdir -p "$(dirname "$target")"
-work=$(mktemp -d "$(dirname "$target")/.jet.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+parent=internal/adapter/postgres
+target=$parent/generated
+mkdir -p "$parent"
+work=$(mktemp -d "$parent/.jet.XXXXXXXX")
+locked=false
+cleanup() {
+    if test -d "$work/old" && ! test -e "$target"; then mv "$work/old" "$target"; fi
+    if "$locked"; then rmdir "$parent/.jet-install"; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 mkdir "$work/new"
 go run ./internal/cmd/jetgen "$work/new"
 
@@ -24,10 +32,9 @@ done
 case "$1" in
     check) diff -ru "$target" "$work/new" ;;
     generate)
+        mkdir "$parent/.jet-install" || { echo 'Jet installation already in progress' >&2; exit 1; }
+        locked=true
         if test -e "$target"; then mv "$target" "$work/old"; fi
-        if ! mv "$work/new" "$target"; then
-            if test -d "$work/old"; then mv "$work/old" "$target"; fi
-            exit 1
-        fi ;;
+        mv "$work/new" "$target" ;;
     *) exit 2 ;;
 esac
