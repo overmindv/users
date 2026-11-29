@@ -6,13 +6,29 @@ import (
 	"fmt"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/overmindv/users/internal/domain"
 )
 
-const userColumns = `id, email, password_hash, username, first_name, last_name, birth_date, phone, avatar_file_id, roles, is_superuser, created_at, updated_at, deleted_at, security_version, timezone, locale, public_name, leaderboard_visible`
+var userColumns = pg.ColumnList{accounts.ID, accounts.Email, accounts.PasswordHash, accounts.Username,
+	accounts.FirstName, accounts.LastName, accounts.BirthDate, accounts.Phone, accounts.AvatarFileID,
+	accounts.Roles, accounts.IsSuperuser, accounts.CreatedAt, accounts.UpdatedAt, accounts.DeletedAt,
+	accounts.SecurityVersion, accounts.Timezone, accounts.Locale, accounts.PublicName, accounts.LeaderboardVisible}
+
+func selectUser(filter pg.BoolExpression) pg.SelectStatement {
+	return pg.SELECT(userColumns).FROM(accounts).WHERE(filter)
+}
+
+func nullablePhone(user *domain.User) pg.Expression {
+	return pg.NULLIF(pg.Text(user.Phone().String()), pg.Text(""))
+}
+
+func ilike(column, pattern pg.StringExpression) pg.BoolExpression {
+	return pg.BoolExp(pg.CustomExpression(column, pg.Token("ILIKE"), pattern))
+}
 
 // UserRepository хранит пользователей в PostgreSQL.
 type UserRepository struct {
@@ -27,45 +43,46 @@ func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 
 // Create вставляет нового активного пользователя.
 func (r *UserRepository) Create(ctx context.Context, user *domain.User) error {
-	_, err := r.securityExec(ctx, `
-		INSERT INTO users (id, email, password_hash, username, first_name, last_name, birth_date, phone, avatar_file_id, roles, is_superuser, created_at, updated_at, timezone, locale, public_name, leaderboard_visible)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-		user.ID(), user.Email().String(), user.PasswordHash(), user.Username().String(), user.FirstName(), user.LastName(),
-		user.BirthDate(), user.Phone().String(), user.AvatarFileID(), user.Roles(), user.IsSuperuser(), user.CreatedAt(), user.UpdatedAt(), user.Timezone(), user.Locale(), user.PublicName(), user.LeaderboardVisible())
+	_, err := r.securityExec(ctx, accounts.INSERT(accounts.ID, accounts.Email, accounts.PasswordHash, accounts.Username, accounts.FirstName, accounts.LastName,
+		accounts.BirthDate, accounts.Phone, accounts.AvatarFileID, accounts.Roles, accounts.IsSuperuser, accounts.CreatedAt,
+		accounts.UpdatedAt, accounts.Timezone, accounts.Locale, accounts.PublicName, accounts.LeaderboardVisible).
+		VALUES(user.ID(), user.Email().String(), user.PasswordHash(), user.Username().String(), user.FirstName(), user.LastName(),
+			user.BirthDate(), nullablePhone(user), user.AvatarFileID(), pg.StringArray(user.Roles()...), user.IsSuperuser(), user.CreatedAt(),
+			user.UpdatedAt(), user.Timezone(), user.Locale(), user.PublicName(), user.LeaderboardVisible()))
 
 	return mapError(err)
 }
 
 // GetByID возвращает активного пользователя по ID.
 func (r *UserRepository) GetByID(ctx context.Context, id string) (*domain.User, error) {
-	row := r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 AND deleted_at IS NULL`, id)
+	row := queryRow(ctx, r.pool, selectUser(activeAccount(id)))
 
 	return scanUser(row)
 }
 
 // GetByEmail возвращает активного пользователя по email.
 func (r *UserRepository) GetByEmail(ctx context.Context, email domain.Email) (*domain.User, error) {
-	row := r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1 AND deleted_at IS NULL`, email.String())
+	row := queryRow(ctx, r.pool, selectUser(accounts.Email.EQ(citext(email.String())).AND(accounts.DeletedAt.IS_NULL())))
 
 	return scanUser(row)
 }
 
 // GetByUsername возвращает активного пользователя по username.
 func (r *UserRepository) GetByUsername(ctx context.Context, username domain.Username) (*domain.User, error) {
-	row := r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE username = $1 AND deleted_at IS NULL`, username.String())
+	row := queryRow(ctx, r.pool, selectUser(accounts.Username.EQ(citext(username.String())).AND(accounts.DeletedAt.IS_NULL())))
 
 	return scanUser(row)
 }
 
 // List возвращает активных пользователей с поиском по email или username.
 func (r *UserRepository) List(ctx context.Context, search string, limit, offset int) ([]*domain.User, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT `+userColumns+`
-		FROM users
-		WHERE deleted_at IS NULL
-		  AND ($1 = '' OR username ILIKE '%' || $1 || '%' OR email ILIKE '%' || $1 || '%')
-		ORDER BY created_at, id
-		LIMIT $2 OFFSET $3`, search, limit, offset)
+	filter := accounts.DeletedAt.IS_NULL()
+	if search != "" {
+		pattern := pg.Text("%" + search + "%")
+		filter = filter.AND(ilike(accounts.Username, pattern).OR(ilike(accounts.Email, pattern)))
+	}
+	rows, err := queryRows(ctx, r.pool, selectUser(filter).
+		ORDER_BY(accounts.CreatedAt.ASC(), accounts.ID.ASC()).LIMIT(int64(limit)).OFFSET(int64(offset)))
 	if err != nil {
 		return nil, fmt.Errorf("query users: %w", err)
 	}
@@ -89,14 +106,13 @@ func (r *UserRepository) List(ctx context.Context, search string, limit, offset 
 
 // ListPublic ищет активных пользователей только по публичным полям с устойчивым ранжированием.
 func (r *UserRepository) ListPublic(ctx context.Context, search string, limit, offset int) ([]*domain.User, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT `+userColumns+`
-		FROM users
-		WHERE deleted_at IS NULL
-		  AND (username::text ILIKE '%' || $1 || '%' OR (public_name AND (first_name ILIKE '%' || $1 || '%' OR last_name ILIKE '%' || $1 || '%')))
-		ORDER BY CASE WHEN lower(username::text)=lower($1) THEN 0 WHEN lower(username::text) LIKE lower($1) || '%' THEN 1 ELSE 2 END,
-		         username, id
-		LIMIT $2 OFFSET $3`, search, limit, offset)
+	username := pg.CAST(accounts.Username).AS_TEXT()
+	pattern := pg.Text("%" + search + "%")
+	matches := ilike(username, pattern).OR(accounts.PublicName.AND(ilike(accounts.FirstName, pattern).OR(ilike(accounts.LastName, pattern))))
+	rank := pg.CASE().WHEN(pg.LOWER(username).EQ(pg.LOWER(pg.Text(search)))).THEN(pg.Int32(0)).
+		WHEN(pg.LOWER(username).LIKE(pg.LOWER(pg.Text(search)).CONCAT(pg.Text("%")))).THEN(pg.Int32(1)).ELSE(pg.Int32(2))
+	rows, err := queryRows(ctx, r.pool, selectUser(accounts.DeletedAt.IS_NULL().AND(matches)).
+		ORDER_BY(rank.ASC(), accounts.Username.ASC(), accounts.ID.ASC()).LIMIT(int64(limit)).OFFSET(int64(offset)))
 	if err != nil {
 		return nil, fmt.Errorf("query public users: %w", err)
 	}
@@ -124,14 +140,14 @@ func (r *UserRepository) SetAvatar(ctx context.Context, user *domain.User) error
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var active bool
-	err = tx.QueryRow(ctx, `SELECT TRUE FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, user.ID()).Scan(&active)
+	err = queryRow(ctx, tx, pg.SELECT(pg.Bool(true)).FROM(accounts).WHERE(activeAccount(user.ID())).FOR(pg.UPDATE())).Scan(&active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrUserNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("lock user for avatar: %w", err)
 	}
-	result, err := tx.Exec(ctx, `UPDATE users SET avatar_file_id=$2::uuid,updated_at=$3 WHERE id=$1::uuid AND deleted_at IS NULL`, user.ID(), user.AvatarFileID(), user.UpdatedAt())
+	result, err := execStmt(ctx, tx, accounts.UPDATE(accounts.AvatarFileID, accounts.UpdatedAt).SET(user.AvatarFileID(), user.UpdatedAt()).WHERE(activeAccount(user.ID())))
 	if err != nil {
 		return fmt.Errorf("update user avatar: %w", err)
 	}
@@ -154,13 +170,25 @@ func (r *UserRepository) Update(ctx context.Context, user *domain.User, patches 
 	}
 	// Отсутствующие настройки не записываются из старого снимка: смена имени
 	// в другой вкладке не должна отменить закрытие публичного профиля.
-	result, err := r.pool.Exec(ctx, `
-		UPDATE users SET username=$2, first_name=$3, last_name=$4, birth_date=$5, phone=NULLIF($6, ''), updated_at=$7,
-		timezone=CASE WHEN $12 THEN $8 ELSE timezone END,
-		locale=CASE WHEN $13 THEN $9 ELSE locale END,
-		public_name=CASE WHEN $14 THEN $10 ELSE public_name END,
-		leaderboard_visible=CASE WHEN $15 THEN $11 ELSE leaderboard_visible END
-		WHERE id=$1 AND deleted_at IS NULL`, user.ID(), user.Username().String(), user.FirstName(), user.LastName(), user.BirthDate(), user.Phone().String(), user.UpdatedAt(), user.Timezone(), user.Locale(), user.PublicName(), user.LeaderboardVisible(), patch.Timezone != nil, patch.Locale != nil, patch.PublicName != nil, patch.LeaderboardVisible != nil)
+	cols := pg.ColumnList{accounts.Username, accounts.FirstName, accounts.LastName, accounts.BirthDate, accounts.Phone, accounts.UpdatedAt}
+	values := []any{user.Username().String(), user.FirstName(), user.LastName(), user.BirthDate(), nullablePhone(user), user.UpdatedAt()}
+	if patch.Timezone != nil {
+		cols = append(cols, accounts.Timezone)
+		values = append(values, user.Timezone())
+	}
+	if patch.Locale != nil {
+		cols = append(cols, accounts.Locale)
+		values = append(values, user.Locale())
+	}
+	if patch.PublicName != nil {
+		cols = append(cols, accounts.PublicName)
+		values = append(values, user.PublicName())
+	}
+	if patch.LeaderboardVisible != nil {
+		cols = append(cols, accounts.LeaderboardVisible)
+		values = append(values, user.LeaderboardVisible())
+	}
+	result, err := execStmt(ctx, r.pool, accounts.UPDATE(cols).SET(values[0], values[1:]...).WHERE(activeAccount(user.ID())))
 
 	if err = mapError(err); err != nil {
 		return err
@@ -175,9 +203,7 @@ func (r *UserRepository) Update(ctx context.Context, user *domain.User, patches 
 
 // UpdatePassword сохраняет новый hash пароля (например, при ленивой миграции).
 func (r *UserRepository) UpdatePassword(ctx context.Context, user *domain.User) error {
-	result, err := r.securityExec(ctx, `
-		UPDATE users SET password_hash=$2, updated_at=$3
-		WHERE id=$1 AND deleted_at IS NULL`, user.ID(), user.PasswordHash(), user.UpdatedAt())
+	result, err := r.securityExec(ctx, accounts.UPDATE(accounts.PasswordHash, accounts.UpdatedAt).SET(user.PasswordHash(), user.UpdatedAt()).WHERE(activeAccount(user.ID())))
 	if err != nil {
 		return fmt.Errorf("update user password: %w", err)
 	}
@@ -191,9 +217,7 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, user *domain.User) 
 
 // UpdateRoles сохраняет роли пользователя и флаг суперпользователя.
 func (r *UserRepository) UpdateRoles(ctx context.Context, user *domain.User) error {
-	result, err := r.securityExec(ctx, `
-		UPDATE users SET roles=$2, is_superuser=$3, updated_at=$4
-		WHERE id=$1 AND deleted_at IS NULL`, user.ID(), user.Roles(), user.IsSuperuser(), user.UpdatedAt())
+	result, err := r.securityExec(ctx, accounts.UPDATE(accounts.Roles, accounts.IsSuperuser, accounts.UpdatedAt).SET(pg.StringArray(user.Roles()...), user.IsSuperuser(), user.UpdatedAt()).WHERE(activeAccount(user.ID())))
 	if err != nil {
 		return fmt.Errorf("update user roles: %w", err)
 	}
@@ -207,7 +231,7 @@ func (r *UserRepository) UpdateRoles(ctx context.Context, user *domain.User) err
 
 // SoftDelete сохраняет soft delete пользователя.
 func (r *UserRepository) SoftDelete(ctx context.Context, user *domain.User) error {
-	result, err := r.securityExec(ctx, `UPDATE users SET deleted_at=$2, updated_at=$3 WHERE id=$1 AND deleted_at IS NULL`, user.ID(), user.DeletedAt(), user.UpdatedAt())
+	result, err := r.securityExec(ctx, accounts.UPDATE(accounts.DeletedAt, accounts.UpdatedAt).SET(user.DeletedAt(), user.UpdatedAt()).WHERE(activeAccount(user.ID())))
 	if err != nil {
 		return fmt.Errorf("soft delete user: %w", err)
 	}

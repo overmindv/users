@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	pg "github.com/go-jet/jet/v2/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/overmindv/users/internal/domain"
 )
@@ -17,14 +18,14 @@ func (r *UserRepository) CreateSession(ctx context.Context, user *domain.User, i
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var version int64
-	err = tx.QueryRow(ctx, `SELECT security_version FROM users WHERE id=$1 AND deleted_at IS NULL AND password_hash=$2 AND roles=$3 AND is_superuser=$4 AND security_version=$5 FOR UPDATE`, user.ID(), user.PasswordHash(), user.Roles(), user.IsSuperuser(), user.SecurityVersion()).Scan(&version)
+	err = queryRow(ctx, tx, lockLoginSnapshot(user)).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, domain.ErrUnauthorized
 	}
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO user_sessions(id,user_id,security_version,expires_at) VALUES($1,$2,$3,$4)`, id, user.ID(), version, expires)
+	_, err = execStmt(ctx, tx, sessions.INSERT(sessions.ID, sessions.UserID, sessions.SecurityVersion, sessions.ExpiresAt).VALUES(id, user.ID(), version, expires))
 	if err != nil {
 		return 0, err
 	}
@@ -38,7 +39,8 @@ func (r *UserRepository) CreateSession(ctx context.Context, user *domain.User, i
 // CheckSession получает свежие роли только для действующей версии сессии.
 func (r *UserRepository) CheckSession(ctx context.Context, userID, id string, version int64) ([]string, error) {
 	var roles []string
-	err := r.pool.QueryRow(ctx, `SELECT u.roles FROM users u JOIN user_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND s.security_version=$3 AND u.security_version=s.security_version AND u.deleted_at IS NULL AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND ($4 OR (u.id::text NOT LIKE '00000000-0000-0000-0000-0000000000%' AND u.password_hash LIKE '$argon2id$%'))`, userID, id, version, r.localCredentials).Scan(&roles)
+	err := queryRow(ctx, r.pool, pg.SELECT(accounts.Roles).FROM(accounts.INNER_JOIN(sessions, sessions.UserID.EQ(accounts.ID))).
+		WHERE(validSession(userID, id, version).AND(usableCredentials(r.localCredentials)))).Scan(&roles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrUnauthorized
 	}
@@ -49,7 +51,8 @@ func (r *UserRepository) CheckSession(ctx context.Context, userID, id string, ve
 // RevokeSession сохраняет отзыв; повторный logout безопасен.
 func (r *UserRepository) RevokeSession(ctx context.Context, userID, id string) error {
 	var familyID string
-	err := r.pool.QueryRow(ctx, `SELECT COALESCE(refresh_family_id::text,'') FROM user_sessions WHERE id=$1 AND user_id=$2`, id, userID).Scan(&familyID)
+	err := queryRow(ctx, r.pool, pg.SELECT(pg.COALESCE(pg.CAST(sessions.RefreshFamilyID).AS_TEXT(), pg.Text(""))).FROM(sessions).
+		WHERE(sessions.ID.EQ(uuidParam(id)).AND(sessions.UserID.EQ(uuidParam(userID))))).Scan(&familyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -69,7 +72,9 @@ func (r *UserRepository) UpgradePassword(ctx context.Context, user *domain.User,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var version int64
-	err = tx.QueryRow(ctx, `UPDATE users SET password_hash=$2,updated_at=$3 WHERE id=$1 AND deleted_at IS NULL AND password_hash=$4 AND security_version=$5 RETURNING security_version`, user.ID(), user.PasswordHash(), user.UpdatedAt(), previous, user.SecurityVersion()).Scan(&version)
+	err = queryRow(ctx, tx, accounts.UPDATE(accounts.PasswordHash, accounts.UpdatedAt).SET(user.PasswordHash(), user.UpdatedAt()).
+		WHERE(activeAccount(user.ID()).AND(accounts.PasswordHash.EQ(pg.Text(previous))).AND(accounts.SecurityVersion.EQ(pg.Int(user.SecurityVersion())))).
+		RETURNING(accounts.SecurityVersion)).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrUnauthorized
 	}
@@ -82,4 +87,24 @@ func (r *UserRepository) UpgradePassword(ctx context.Context, user *domain.User,
 	user.SetSecurityVersion(version)
 
 	return nil
+}
+
+func lockLoginSnapshot(user *domain.User) pg.Statement {
+	return pg.SELECT(accounts.SecurityVersion).FROM(accounts).WHERE(pg.AND(
+		activeAccount(user.ID()), accounts.PasswordHash.EQ(pg.Text(user.PasswordHash())), accounts.Roles.EQ(pg.StringArray(user.Roles()...)),
+		accounts.IsSuperuser.EQ(pg.Bool(user.IsSuperuser())), accounts.SecurityVersion.EQ(pg.Int(user.SecurityVersion())),
+	)).FOR(pg.UPDATE())
+}
+
+func validSession(userID, sessionID string, version int64) pg.BoolExpression {
+	return pg.AND(activeAccount(userID), sessions.ID.EQ(uuidParam(sessionID)), sessions.SecurityVersion.EQ(pg.Int(version)),
+		accounts.SecurityVersion.EQ(sessions.SecurityVersion), sessions.RevokedAt.IS_NULL(), sessions.ExpiresAt.GT(clockNow()))
+}
+
+func nonDemo() pg.BoolExpression {
+	return pg.CAST(accounts.ID).AS_TEXT().NOT_LIKE(pg.Text("00000000-0000-0000-0000-0000000000%"))
+}
+
+func usableCredentials(local bool) pg.BoolExpression {
+	return pg.Bool(local).OR(nonDemo().AND(accounts.PasswordHash.LIKE(pg.Text("$argon2id$%"))))
 }
