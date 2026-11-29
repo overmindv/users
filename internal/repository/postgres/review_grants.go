@@ -46,7 +46,7 @@ func (r *UserRepository) ListReviewGrants(ctx context.Context, topicID, after uu
 	// Проверяем аккаунт по ID после перехода к курсору в индексе прав.
 	rows, err := queryRows(ctx, r.pool, pg.SELECT(grants.UserID).FROM(grants).WHERE(pg.AND(grants.TopicID.EQ(pg.UUID(topicID)), grants.UserID.GT(pg.UUID(after)),
 		pg.BoolExp(pg.SELECT(accounts.DeletedAt.IS_NULL().AND(usableCredentials(r.localCredentials))).FROM(accounts).WHERE(accounts.ID.EQ(grants.UserID))))).
-		ORDER_BY(grants.UserID.ASC()).LIMIT(int64(limit)))
+		ORDER_BY(grants.UserID.ASC()).FETCH_FIRST(pg.Int(int64(limit))).ROWS_ONLY())
 	if err != nil {
 		return nil, err
 	}

@@ -41,7 +41,7 @@ func (r *AvatarOutbox) Reconcile(ctx context.Context, after string) (string, err
 		if err == nil {
 			_, err = execStmt(ctx, tx, pg.SELECT(pg.Func("users_replay_avatar", accounts.ID)).FROM(accounts).WHERE(accounts.ID.EQ(uuidParam(id)).AND(pg.NOT(pg.EXISTS(
 				pg.SELECT(events.ID).FROM(events).WHERE(pg.AND(events.AggregateID.EQ(accounts.ID), avatarKind(),
-					jsonField(events.Payload, "version").EQ(pg.CAST(accounts.AvatarVersion).AS_TEXT()))))))))
+					jsonField(events.Payload, pg.RawString("'version'")).EQ(pg.CAST(accounts.AvatarVersion).AS_TEXT()))))))))
 		}
 		if err != nil {
 			_ = tx.Rollback(ctx)
@@ -67,6 +67,6 @@ func (r *AvatarOutbox) Exhausted(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-func jsonField(value pg.StringExpression, key string) pg.StringExpression {
-	return pg.StringExp(pg.CustomExpression(value, pg.Token("->>"), pg.Text(key)))
+func jsonField(value, key pg.StringExpression) pg.StringExpression {
+	return pg.StringExp(pg.CustomExpression(value, pg.Token("->>"), key))
 }

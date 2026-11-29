@@ -70,7 +70,7 @@ func exhaustDeletions() pg.Statement {
 
 func claimDeletionEvent() pg.Statement {
 	candidate := pg.CTE("candidate")
-	due := events.Status.EQ(pg.Text("pending")).AND(events.AvailableAt.LT_EQ(clockNow()))
+	due := events.Status.EQ(pendingState).AND(events.AvailableAt.LT_EQ(clockNow()))
 	pick := pg.SELECT(events.ID).FROM(events).WHERE(pg.AND(events.EventType.EQ(pg.Text("user.deleted.v1")), events.Attempts.LT(pg.Int(8)), due.OR(staleDeletion()))).
 		ORDER_BY(events.AvailableAt.ASC(), events.ID.ASC()).LIMIT(1).FOR(pg.UPDATE().SKIP_LOCKED())
 	claim := events.UPDATE(events.Status, events.Attempts, events.ClaimToken, events.LockedAt, events.UpdatedAt).

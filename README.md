@@ -137,6 +137,10 @@ Repository использует generated columns и `FromSchema("")` для с�
 `substr`, `md5` и функция миграции `users_replay_avatar` также вызываются
 через Jet. Операнды строятся из generated columns и параметров; для сравнения
 по email/username и batch ID используются явные приведения к `citext` и
-`uuid[]`. DDL и функции триггеров принадлежат миграциям.
+`uuid[]`. В предикатах частичных индексов `user_outbox_claim_idx`,
+`user_outbox_avatar_version_idx` и `privacy_owner_due` состояния `pending`,
+`running`, тип события `user.avatar_changed` и ключ JSON `version` записаны
+фиксированными SQL-литералами. Так планировщик распознаёт предикат индекса
+даже для generic plan. DDL и функции триггеров принадлежат миграциям.
 
 Порядок обновления артефактов описан в [общей конвенции Jet](https://github.com/overmindv/docs/blob/main/architecture/jet-generation.md).

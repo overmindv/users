@@ -82,7 +82,8 @@ func (r *UserRepository) List(ctx context.Context, search string, limit, offset 
 		filter = filter.AND(ilike(accounts.Username, pattern).OR(ilike(accounts.Email, pattern)))
 	}
 	rows, err := queryRows(ctx, r.pool, selectUser(filter).
-		ORDER_BY(accounts.CreatedAt.ASC(), accounts.ID.ASC()).LIMIT(int64(limit)).OFFSET(int64(offset)))
+		ORDER_BY(accounts.CreatedAt.ASC(), accounts.ID.ASC()).
+		OFFSET(int64(offset)).FETCH_FIRST(pg.Int(int64(limit))).ROWS_ONLY())
 	if err != nil {
 		return nil, fmt.Errorf("query users: %w", err)
 	}
@@ -112,7 +113,8 @@ func (r *UserRepository) ListPublic(ctx context.Context, search string, limit, o
 	rank := pg.CASE().WHEN(pg.LOWER(username).EQ(pg.LOWER(pg.Text(search)))).THEN(pg.Int32(0)).
 		WHEN(pg.LOWER(username).LIKE(pg.LOWER(pg.Text(search)).CONCAT(pg.Text("%")))).THEN(pg.Int32(1)).ELSE(pg.Int32(2))
 	rows, err := queryRows(ctx, r.pool, selectUser(accounts.DeletedAt.IS_NULL().AND(matches)).
-		ORDER_BY(rank.ASC(), accounts.Username.ASC(), accounts.ID.ASC()).LIMIT(int64(limit)).OFFSET(int64(offset)))
+		ORDER_BY(rank.ASC(), accounts.Username.ASC(), accounts.ID.ASC()).
+		OFFSET(int64(offset)).FETCH_FIRST(pg.Int(int64(limit))).ROWS_ONLY())
 	if err != nil {
 		return nil, fmt.Errorf("query public users: %w", err)
 	}

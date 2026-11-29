@@ -26,7 +26,11 @@ type AvatarEvent struct {
 
 type AvatarOutbox struct{ pool *pgxpool.Pool }
 
-var events = table.UserOutboxEvents.FromSchema("")
+var (
+	events = table.UserOutboxEvents.FromSchema("")
+	// Литерал соответствует предикату частичного индекса user_outbox_claim_idx.
+	pendingState = pg.RawString("'pending'")
+)
 
 func NewAvatarOutbox(pool *pgxpool.Pool) *AvatarOutbox { return &AvatarOutbox{pool: pool} }
 
@@ -76,7 +80,9 @@ func (r *AvatarOutbox) Retry(ctx context.Context, e AvatarEvent, _ error) error 
 	return nil
 }
 
-func avatarKind() pg.BoolExpression         { return events.EventType.EQ(pg.Text("user.avatar_changed")) }
+func avatarKind() pg.BoolExpression {
+	return events.EventType.EQ(pg.RawString("'user.avatar_changed'"))
+}
 func avatarCutoff() pg.TimestampzExpression { return pg.NOW().SUB(pg.INTERVAL(5, pg.MINUTE)) }
 func staleAvatar() pg.BoolExpression {
 	return events.Status.EQ(pg.Text("running")).AND(events.LockedAt.LT(avatarCutoff()))
@@ -89,7 +95,7 @@ func liveAvatar(e AvatarEvent) pg.BoolExpression {
 
 func exhaustAvatar() pg.Statement {
 	stale := pg.SELECT(events.ID).FROM(events).WHERE(pg.AND(avatarKind(), events.Attempts.GT_EQ(pg.Int(AvatarMaxAttempts)),
-		events.Status.EQ(pg.Text("pending")).OR(staleAvatar()))).ORDER_BY(events.ID.ASC()).LIMIT(100).FOR(pg.UPDATE().SKIP_LOCKED())
+		events.Status.EQ(pendingState).OR(staleAvatar()))).ORDER_BY(events.ID.ASC()).LIMIT(100).FOR(pg.UPDATE().SKIP_LOCKED())
 	exhausted := pg.CTE("exhausted")
 	update := events.UPDATE(events.Status, events.LastError, events.UpdatedAt).SET("failed", "attempts_exhausted", pg.NOW()).
 		FROM(exhausted).WHERE(events.ID.EQ(events.ID.From(exhausted)))
@@ -99,7 +105,7 @@ func exhaustAvatar() pg.Statement {
 
 func claimAvatar() pg.Statement {
 	candidate, claimed := pg.CTE("candidate"), pg.CTE("claimed")
-	due := events.Status.EQ(pg.Text("pending")).AND(events.AvailableAt.LT_EQ(pg.NOW()))
+	due := events.Status.EQ(pendingState).AND(events.AvailableAt.LT_EQ(pg.NOW()))
 	pick := pg.SELECT(events.ID).FROM(events).WHERE(pg.AND(avatarKind(), events.Attempts.LT(pg.Int(AvatarMaxAttempts)), due.OR(staleAvatar()),
 		pg.EXISTS(pg.SELECT(accounts.ID).FROM(accounts).WHERE(accounts.ID.EQ(events.AggregateID))))).
 		ORDER_BY(events.AvailableAt.ASC(), events.CreatedAt.ASC(), events.ID.ASC()).LIMIT(1).FOR(pg.UPDATE().SKIP_LOCKED())

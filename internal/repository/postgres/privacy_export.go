@@ -76,7 +76,7 @@ func (r *UserRepository) SavePrivacyExport(ctx context.Context, job ExportJob, p
 		return err
 	}
 	if err = queryRow(ctx, tx, pg.SELECT(pg.EXISTS(pg.SELECT(exportPages.RequestID).FROM(exportPages).WHERE(pg.AND(exportPages.RequestID.EQ(uuidParam(job.RequestID)),
-		exportPages.Owner.EQ(pg.Text(job.Owner)), jsonField(exportPages.Payload, "next_cursor").EQ(pg.Text(page.NextCursor))))))).Scan(&reused); err != nil {
+		exportPages.Owner.EQ(pg.Text(job.Owner)), jsonField(exportPages.Payload, pg.Text("next_cursor")).EQ(pg.Text(page.NextCursor))))))).Scan(&reused); err != nil {
 		return err
 	}
 	if pages >= 1000 || bytes+int64(len(payload)) > 10<<20 || (page.NextCursor != "" && reused) {
@@ -211,10 +211,13 @@ func processingExport() pg.BoolExpression {
 	return requests.Kind.EQ(pg.Text("export")).AND(requests.State.EQ(pg.Text("processing")))
 }
 
+// Состояния в предикате privacy_owner_due должны быть видны generic plan.
+var runningOwnerState = pg.RawString("'running'")
+
 func exhaustExports() pg.Statement {
 	exhausted := pg.CTE("exhausted")
 	pick := pg.SELECT(steps.RequestID, steps.Owner).FROM(steps.INNER_JOIN(requests, requests.ID.EQ(steps.RequestID))).
-		WHERE(pg.AND(processingExport(), steps.State.EQ(pg.Text("running")), steps.LeaseUntil.LT(clockNow()), steps.Attempts.GT_EQ(pg.Int(8)))).
+		WHERE(pg.AND(processingExport(), steps.State.EQ(runningOwnerState), steps.LeaseUntil.LT(clockNow()), steps.Attempts.GT_EQ(pg.Int(8)))).
 		ORDER_BY(steps.RequestID.ASC(), steps.Owner.ASC()).LIMIT(100).FOR(pg.UPDATE().OF(steps).SKIP_LOCKED())
 	mark := steps.UPDATE(steps.State, steps.ErrorCode).SET("failed", "attempts_exhausted").FROM(exhausted).
 		WHERE(steps.RequestID.EQ(steps.RequestID.From(exhausted)).AND(steps.Owner.EQ(steps.Owner.From(exhausted))))
@@ -224,8 +227,8 @@ func exhaustExports() pg.Statement {
 
 func claimExport(token string) pg.Statement {
 	candidate := pg.CTE("candidate")
-	due := steps.State.EQ(pg.Text("pending")).AND(steps.AvailableAt.LT_EQ(clockNow()))
-	stale := steps.State.EQ(pg.Text("running")).AND(steps.LeaseUntil.LT(clockNow()))
+	due := steps.State.EQ(pendingState).AND(steps.AvailableAt.LT_EQ(clockNow()))
+	stale := steps.State.EQ(runningOwnerState).AND(steps.LeaseUntil.LT(clockNow()))
 	pick := pg.SELECT(steps.RequestID, steps.Owner).FROM(steps.INNER_JOIN(requests, requests.ID.EQ(steps.RequestID)).INNER_JOIN(accounts, accounts.ID.EQ(requests.UserID))).
 		WHERE(pg.AND(processingExport(), requests.ExpiresAt.GT(clockNow()), accounts.DeletedAt.IS_NULL(), steps.Attempts.LT(pg.Int(8)), due.OR(stale))).
 		ORDER_BY(steps.AvailableAt.ASC(), steps.RequestID.ASC(), steps.Owner.ASC()).LIMIT(1).FOR(pg.UPDATE().OF(steps).SKIP_LOCKED())
