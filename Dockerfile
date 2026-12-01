@@ -16,7 +16,9 @@ RUN --mount=type=cache,id=overmindv-gomod,target=/go/pkg/mod \
 
 FROM alpine:3.22 AS api
 # Группа "users" уже есть в базовом alpine (gid 100), поэтому создаём только пользователя.
-RUN adduser -S -G users users
+RUN apk upgrade --no-cache && \
+    apk add --no-cache 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' && \
+    adduser -S -G users users
 WORKDIR /app
 COPY --from=build /src/migrations /app/migrations
 USER users
