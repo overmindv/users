@@ -27,7 +27,9 @@ type graphQLUserRepository struct {
 
 // newGraphQLUserRepository создаёт пустой in-memory repository для GraphQL integration-теста.
 func newGraphQLUserRepository() *graphQLUserRepository {
-	return &graphQLUserRepository{users: map[string]*domain.User{}}
+	return &graphQLUserRepository{
+		users: map[string]*domain.User{},
+	}
 }
 
 // Create сохраняет пользователя и имитирует уникальность email/username.
@@ -178,7 +180,9 @@ func TestGraphQLAuthFlow(t *testing.T) {
 		repository,
 		security.PlainTextHasher{},
 		jwt,
-		&graphQLIDs{values: []string{"admin-id", "student-id"}},
+		&graphQLIDs{
+			values: []string{"admin-id", "student-id"},
+		},
 		graphQLClock{},
 	)
 
@@ -194,7 +198,9 @@ func TestGraphQLAuthFlow(t *testing.T) {
 	mux := http.NewServeMux()
 	graphqldelivery.Register(
 		mux,
-		&graphqldelivery.Resolver{Users: users},
+		&graphqldelivery.Resolver{
+			Users: users,
+		},
 		func(next http.Handler) http.Handler { return auth.OptionalHTTP(jwt, next) },
 		log,
 	)
@@ -420,7 +426,10 @@ func decodeData(t *testing.T, data json.RawMessage, target any) {
 	}
 }
 
-type capturingLoginThrottle struct{ email, ip string }
+type capturingLoginThrottle struct {
+	email string
+	ip    string
+}
 
 func (c *capturingLoginThrottle) Check(_ context.Context, email, ip string) (bool, error) {
 	c.email, c.ip = email, ip
@@ -436,7 +445,9 @@ func TestLoginResolverUsesTrustedTransportIP(t *testing.T) {
 	throttle := &capturingLoginThrottle{}
 	users.SetLoginThrottler(throttle)
 	mux := http.NewServeMux()
-	graphqldelivery.Register(mux, &graphqldelivery.Resolver{Users: users}, func(h http.Handler) http.Handler { return auth.LoginClientIP("test", h) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	graphqldelivery.Register(mux, &graphqldelivery.Resolver{
+		Users: users,
+	}, func(h http.Handler) http.Handler { return auth.LoginClientIP("test", h) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	req := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(`{"query":"mutation { login(input: {email: \" USER@EXAMPLE.COM \", password: \"wrong\"}) { token } }"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "198.51.100.1")

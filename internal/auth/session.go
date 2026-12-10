@@ -35,7 +35,17 @@ func (m *Manager) IssueUser(ctx context.Context, user *domain.User) (string, tim
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	claims := Claims{Roles: user.Roles(), SessionVersion: version, RegisteredClaims: jwt.RegisteredClaims{ID: id, Subject: user.ID(), Issuer: m.issuer, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(expires)}}
+	claims := Claims{
+		Roles:          user.Roles(),
+		SessionVersion: version,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        id,
+			Subject:   user.ID(),
+			Issuer:    m.issuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(expires),
+		},
+	}
 	token, err := m.sign(claims)
 
 	return token, expires, err

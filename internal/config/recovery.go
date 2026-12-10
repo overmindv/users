@@ -11,13 +11,22 @@ import (
 )
 
 type Recovery struct {
-	Enabled                                         bool
-	SMTPAddress, SMTPHost, Username, Password, From string
-	EncryptionKey                                   []byte
+	Enabled       bool
+	SMTPAddress   string
+	SMTPHost      string
+	Username      string
+	Password      string
+	From          string
+	EncryptionKey []byte
 }
 
 func loadRecovery() (Recovery, error) {
-	c := Recovery{SMTPAddress: os.Getenv("USERS_RECOVERY_SMTP_ADDRESS"), Username: os.Getenv("USERS_RECOVERY_SMTP_USERNAME"), Password: os.Getenv("USERS_RECOVERY_SMTP_PASSWORD"), From: os.Getenv("USERS_RECOVERY_FROM")}
+	c := Recovery{
+		SMTPAddress: os.Getenv("USERS_RECOVERY_SMTP_ADDRESS"),
+		Username:    os.Getenv("USERS_RECOVERY_SMTP_USERNAME"),
+		Password:    os.Getenv("USERS_RECOVERY_SMTP_PASSWORD"),
+		From:        os.Getenv("USERS_RECOVERY_FROM"),
+	}
 	key := os.Getenv("USERS_RECOVERY_MAIL_KEY")
 	if c.SMTPAddress == "" && c.Username == "" && c.Password == "" && c.From == "" && key == "" {
 		return c, nil

@@ -39,9 +39,23 @@ func TestRefreshTokenLifecycle(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	manager := NewManager("test-secret", "test", time.Hour)
-	store := &refreshStoreStub{grant: domain.RefreshGrant{UserID: "user", Roles: []string{"student"}, SecurityVersion: 1, AccessExpiresAt: time.Now().Add(time.Hour), RefreshExpiresAt: time.Now().Add(24 * time.Hour)}}
+	store := &refreshStoreStub{
+		grant: domain.RefreshGrant{
+			UserID:           "user",
+			Roles:            []string{"student"},
+			SecurityVersion:  1,
+			AccessExpiresAt:  time.Now().Add(time.Hour),
+			RefreshExpiresAt: time.Now().Add(24 * time.Hour),
+		},
+	}
 	manager.SetRefreshStore(store)
-	user, err := domain.NewUser(domain.NewUserParams{ID: "user", Email: "u@example.com", Username: "testuser", PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           "user",
+		Email:        "u@example.com",
+		Username:     "testuser",
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

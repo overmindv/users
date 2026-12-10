@@ -14,8 +14,13 @@ import (
 )
 
 type ExportJob struct {
-	RequestID, UserID, Owner, Cursor, Watermark, ClaimToken string
-	Attempts                                                int
+	RequestID  string
+	UserID     string
+	Owner      string
+	Cursor     string
+	Watermark  string
+	ClaimToken string
+	Attempts   int
 }
 
 func (r *UserRepository) ClaimPrivacyExport(ctx context.Context) (ExportJob, bool, error) {
@@ -117,9 +122,14 @@ type PrivacyExport struct {
 }
 
 func (r *UserRepository) DownloadPrivacyExport(ctx context.Context, userID, id string) (PrivacyExport, error) {
-	result := PrivacyExport{Pages: map[string][]domain.ExportPage{}}
+	result := PrivacyExport{
+		Pages: map[string][]domain.ExportPage{},
+	}
 	// Один snapshot не допускает выдачу половины артефакта при concurrent cleanup.
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
 	if err != nil {
 		return result, err
 	}

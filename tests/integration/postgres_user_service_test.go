@@ -59,7 +59,10 @@ func TestRegistrationLoginProfileUpdateAndSoftDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Login(ctx, usecase.LoginInput{Email: "component@example.com", Password: "password"}); err != nil {
+	if _, err := service.Login(ctx, usecase.LoginInput{
+		Email:    "component@example.com",
+		Password: "password",
+	}); err != nil {
 		t.Fatal(err)
 	}
 

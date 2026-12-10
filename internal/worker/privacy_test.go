@@ -10,12 +10,22 @@ import (
 	postgresrepo "github.com/overmindv/users/internal/repository/postgres"
 )
 
-type privacyQueueFake struct{ published, retried, saved bool }
+type privacyQueueFake struct {
+	published bool
+	retried   bool
+	saved     bool
+}
 
 const privacyTestUser = "owner"
 
 func (f *privacyQueueFake) ClaimPrivacyExport(context.Context) (postgresrepo.ExportJob, bool, error) {
-	return postgresrepo.ExportJob{RequestID: "request", UserID: privacyTestUser, Owner: "tasks", Cursor: "cursor", Watermark: "snapshot"}, true, nil
+	return postgresrepo.ExportJob{
+		RequestID: "request",
+		UserID:    privacyTestUser,
+		Owner:     "tasks",
+		Cursor:    "cursor",
+		Watermark: "snapshot",
+	}, true, nil
 }
 func (f *privacyQueueFake) SavePrivacyExport(context.Context, postgresrepo.ExportJob, domain.ExportPage) error {
 	f.saved = true
@@ -29,7 +39,11 @@ func (f *privacyQueueFake) RetryPrivacyExport(context.Context, postgresrepo.Expo
 }
 func (f *privacyQueueFake) ExpirePrivacyExports(context.Context) error { return nil }
 func (f *privacyQueueFake) ClaimDeletion(context.Context) (postgresrepo.DeletionJob, bool, error) {
-	return postgresrepo.DeletionJob{ID: "event", UserID: privacyTestUser, Payload: []byte(`{"event_id":"event"}`)}, true, nil
+	return postgresrepo.DeletionJob{
+		ID:      "event",
+		UserID:  privacyTestUser,
+		Payload: []byte(`{"event_id":"event"}`),
+	}, true, nil
 }
 func (f *privacyQueueFake) FinishDeletion(_ context.Context, _ postgresrepo.DeletionJob, success bool) error {
 	f.published = success
@@ -38,9 +52,10 @@ func (f *privacyQueueFake) FinishDeletion(_ context.Context, _ postgresrepo.Dele
 }
 
 type privacyPublisherFake struct {
-	fail       bool
-	topic, key string
-	payload    []byte
+	fail    bool
+	topic   string
+	key     string
+	payload []byte
 }
 
 func (f *privacyPublisherFake) Publish(_ context.Context, topic, key string, payload []byte) error {
@@ -52,7 +67,9 @@ func (f *privacyPublisherFake) Publish(_ context.Context, topic, key string, pay
 	return nil
 }
 
-type privacyExporterFake struct{ fail bool }
+type privacyExporterFake struct {
+	fail bool
+}
 
 func (f privacyExporterFake) Export(_ context.Context, owner, user, cursor, watermark string) (domain.ExportPage, error) {
 	if owner != "tasks" || user != privacyTestUser || cursor != "cursor" || watermark != "snapshot" {
@@ -62,7 +79,11 @@ func (f privacyExporterFake) Export(_ context.Context, owner, user, cursor, wate
 		return domain.ExportPage{}, errors.New("private owner response")
 	}
 
-	return domain.ExportPage{UserID: user, Watermark: watermark, Records: []domain.ExportRecord{}}, nil
+	return domain.ExportPage{
+		UserID:    user,
+		Watermark: watermark,
+		Records:   []domain.ExportRecord{},
+	}, nil
 }
 
 func TestPrivacyWorkerPartialFailure(t *testing.T) {
@@ -71,8 +92,12 @@ func TestPrivacyWorkerPartialFailure(t *testing.T) {
 		t.Run(map[bool]string{false: "success", true: "outage"}[fail], func(t *testing.T) {
 			t.Parallel()
 			queue := &privacyQueueFake{}
-			publisher := &privacyPublisherFake{fail: fail}
-			worker := NewPrivacy(queue, privacyExporterFake{fail: fail}, publisher, nil)
+			publisher := &privacyPublisherFake{
+				fail: fail,
+			}
+			worker := NewPrivacy(queue, privacyExporterFake{
+				fail: fail,
+			}, publisher, nil)
 			err := worker.runDeletion(t.Context())
 			if (err != nil) != fail || queue.published == fail || publisher.topic != "user.deleted.v1" || publisher.key != privacyTestUser || string(publisher.payload) != `{"event_id":"event"}` {
 				t.Fatal("publication acknowledgement", err)

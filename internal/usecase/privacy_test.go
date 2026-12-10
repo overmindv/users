@@ -23,14 +23,21 @@ func (f *privacyStoreFake) PreparePrivacy(_ context.Context, in domain.PrivacyPr
 	f.prepared = true
 	f.digest = in.ReceiptHash
 
-	return domain.PrivacyRequest{ID: in.ID, Kind: in.Kind, State: "awaiting_confirmation"}, nil
+	return domain.PrivacyRequest{
+		ID:    in.ID,
+		Kind:  in.Kind,
+		State: "awaiting_confirmation",
+	}, nil
 }
 func (f *privacyStoreFake) ConfirmPrivacy(_ context.Context, id string, hash []byte) (domain.PrivacyRequest, error) {
 	if string(hash) != string(f.digest) {
 		return domain.PrivacyRequest{}, domain.ErrUnauthorized
 	}
 
-	return domain.PrivacyRequest{ID: id, State: "processing"}, nil
+	return domain.PrivacyRequest{
+		ID:    id,
+		State: "processing",
+	}, nil
 }
 func (f *privacyStoreFake) PrivacyStatus(context.Context, string, []byte) (domain.PrivacyRequest, error) {
 	return domain.PrivacyRequest{}, nil
@@ -38,12 +45,24 @@ func (f *privacyStoreFake) PrivacyStatus(context.Context, string, []byte) (domai
 
 func TestPrivacyConfirmationProof(t *testing.T) {
 	t.Parallel()
-	user, err := domain.NewUser(domain.NewUserParams{ID: uuid.NewString(), Email: "owner@example.org", Username: "owner", PasswordHash: "correct", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           uuid.NewString(),
+		Email:        "owner@example.org",
+		Username:     "owner",
+		PasswordHash: "correct",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &privacyStoreFake{user: user}
-	actor := domain.PrivacyActor{UserID: user.ID(), SessionID: uuid.NewString(), Version: 1}
+	store := &privacyStoreFake{
+		user: user,
+	}
+	actor := domain.PrivacyActor{
+		UserID:    user.ID(),
+		SessionID: uuid.NewString(),
+		Version:   1,
+	}
 	service := NewPrivacy(store, security.PlainTextHasher{})
 	if _, err = service.Prepare(t.Context(), actor, "delete", "wrong"); !errors.Is(err, domain.ErrPermissionDenied) || store.prepared {
 		t.Fatal("password bypass", err)

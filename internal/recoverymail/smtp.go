@@ -15,9 +15,15 @@ import (
 	"github.com/overmindv/users/internal/domain"
 )
 
-type SMTP struct{ config config.Recovery }
+type SMTP struct {
+	config config.Recovery
+}
 
-func NewSMTP(c config.Recovery) *SMTP { return &SMTP{config: c} }
+func NewSMTP(c config.Recovery) *SMTP {
+	return &SMTP{
+		config: c,
+	}
+}
 
 // Send использует STARTTLS до аутентификации; незашифрованный SMTP запрещён.
 func (s *SMTP) Send(ctx context.Context, message domain.RecoveryMessage) error {
@@ -44,7 +50,10 @@ func (s *SMTP) Send(ctx context.Context, message domain.RecoveryMessage) error {
 		return err
 	}
 	defer func() { _ = client.Close() }()
-	if err = client.StartTLS(&tls.Config{ServerName: s.config.SMTPHost, MinVersion: tls.VersionTLS12}); err != nil {
+	if err = client.StartTLS(&tls.Config{
+		ServerName: s.config.SMTPHost,
+		MinVersion: tls.VersionTLS12,
+	}); err != nil {
 		return err
 	}
 	if err = client.Auth(smtp.PlainAuth("", s.config.Username, s.config.Password, s.config.SMTPHost)); err != nil {

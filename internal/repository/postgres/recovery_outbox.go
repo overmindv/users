@@ -12,17 +12,26 @@ import (
 )
 
 type RecoveryMail struct {
-	ID, ClaimToken string
-	Payload        []byte
+	ID         string
+	ClaimToken string
+	Payload    []byte
 }
-type RecoveryOutbox struct{ pool *pgxpool.Pool }
+type RecoveryOutbox struct {
+	pool *pgxpool.Pool
+}
 
 var mailQueue = table.RecoveryMailOutbox.FromSchema("")
 
-func NewRecoveryOutbox(pool *pgxpool.Pool) *RecoveryOutbox { return &RecoveryOutbox{pool: pool} }
+func NewRecoveryOutbox(pool *pgxpool.Pool) *RecoveryOutbox {
+	return &RecoveryOutbox{
+		pool: pool,
+	}
+}
 
 func (o *RecoveryOutbox) Claim(ctx context.Context) (RecoveryMail, bool, error) {
-	mail := RecoveryMail{ClaimToken: uuid.NewString()}
+	mail := RecoveryMail{
+		ClaimToken: uuid.NewString(),
+	}
 	err := queryRow(ctx, o.pool, claimRecoveryMail(mail.ClaimToken)).Scan(&mail.ID, &mail.Payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RecoveryMail{}, false, nil

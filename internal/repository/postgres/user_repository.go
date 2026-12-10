@@ -38,7 +38,10 @@ type UserRepository struct {
 
 // NewUserRepository создаёт PostgreSQL repository поверх готового pgx pool.
 func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
-	return &UserRepository{pool: pool, localCredentials: true}
+	return &UserRepository{
+		pool:             pool,
+		localCredentials: true,
+	}
 }
 
 // Create вставляет нового активного пользователя.

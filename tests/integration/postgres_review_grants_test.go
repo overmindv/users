@@ -33,8 +33,11 @@ func TestTopicReviewGrantsHTTP(t *testing.T) {
 		t.Helper()
 		id := uuid.NewString()
 		input := domain.NewUserParams{
-			ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("u" + id[:8] + id[9:13]),
-			PasswordHash: "$argon2id$test", Now: time.Now(),
+			ID:           id,
+			Email:        domain.Email(id + "@example.com"),
+			Username:     domain.Username("u" + id[:8] + id[9:13]),
+			PasswordHash: "$argon2id$test",
+			Now:          time.Now(),
 		}
 		user, err := domain.NewUser(input)
 		if err != nil {

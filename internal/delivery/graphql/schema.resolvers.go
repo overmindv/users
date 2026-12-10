@@ -99,14 +99,17 @@ func (r *mutationResolver) UpdateUser(ctx context.Context, id string, input mode
 		return nil, err
 	}
 	user, err := r.Users.Update(ctx, usecase.UpdateUserInput{
-		Timezone: input.Timezone, Locale: input.Locale, PublicName: input.PublicName, LeaderboardVisible: input.LeaderboardVisible,
-		ID:             id,
-		Username:       input.Username,
-		FirstName:      input.FirstName,
-		LastName:       input.LastName,
-		BirthDate:      birthDate,
-		ClearBirthDate: boolValue(input.ClearBirthDate),
-		Phone:          input.Phone,
+		Timezone:           input.Timezone,
+		Locale:             input.Locale,
+		PublicName:         input.PublicName,
+		LeaderboardVisible: input.LeaderboardVisible,
+		ID:                 id,
+		Username:           input.Username,
+		FirstName:          input.FirstName,
+		LastName:           input.LastName,
+		BirthDate:          birthDate,
+		ClearBirthDate:     boolValue(input.ClearBirthDate),
+		Phone:              input.Phone,
 	})
 	if err != nil {
 		return nil, err
@@ -302,5 +305,9 @@ func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResol
 // Query returns generated.QueryResolver implementation.
 func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
-type mutationResolver struct{ *Resolver }
-type queryResolver struct{ *Resolver }
+type mutationResolver struct {
+	*Resolver
+}
+type queryResolver struct {
+	*Resolver
+}

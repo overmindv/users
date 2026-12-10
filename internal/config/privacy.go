@@ -52,5 +52,8 @@ func loadPrivacy() (Privacy, error) {
 		tokens[endpoint.Token] = true
 	}
 
-	return Privacy{Enabled: true, Owners: owners}, nil
+	return Privacy{
+		Enabled: true,
+		Owners:  owners,
+	}, nil
 }

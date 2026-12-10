@@ -31,15 +31,19 @@ type PrivacyStart struct {
 }
 
 type PrivacyPreparation struct {
-	ID, UserID, Kind, PasswordHash string
-	SessionID                      string
-	SecurityVersion                int64
-	ReceiptHash                    []byte
+	ID              string
+	UserID          string
+	Kind            string
+	PasswordHash    string
+	SessionID       string
+	SecurityVersion int64
+	ReceiptHash     []byte
 }
 
 type PrivacyActor struct {
-	UserID, SessionID string
-	Version           int64
+	UserID    string
+	SessionID string
+	Version   int64
 }
 
 // ExportRecord намеренно не допускает произвольный JSON и credential-поля.

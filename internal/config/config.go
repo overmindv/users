@@ -68,8 +68,11 @@ type LoginThrottle struct {
 // Load читает бизнес-конфигурацию Users из environment и валидирует обязательные значения.
 func Load() (Config, error) {
 	cfg := Config{
-		Profile:      env("USERS_PROFILE", localProfile),
-		ReviewGrants: ReviewGrants{EntitiesURL: os.Getenv("USERS_ENTITIES_URL"), ReadToken: os.Getenv("USERS_REVIEW_GRANTS_TOKEN")},
+		Profile: env("USERS_PROFILE", localProfile),
+		ReviewGrants: ReviewGrants{
+			EntitiesURL: os.Getenv("USERS_ENTITIES_URL"),
+			ReadToken:   os.Getenv("USERS_REVIEW_GRANTS_TOKEN"),
+		},
 		JWT: JWT{
 			Secret:   env("JWT_SECRET", "local-development-secret-change-me"),
 			Issuer:   env("JWT_ISSUER", "users"),

@@ -12,7 +12,15 @@ import (
 func TestLearnerSettingsVisibility(t *testing.T) {
 	t.Parallel()
 	const first = "Private"
-	user, err := domain.NewUser(domain.NewUserParams{ID: "id", Email: "secret@example.org", Username: "learner", PasswordHash: "hash", FirstName: first, LastName: "Person", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           "id",
+		Email:        "secret@example.org",
+		Username:     "learner",
+		PasswordHash: "hash",
+		FirstName:    first,
+		LastName:     "Person",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +42,10 @@ func TestLearnerSettingsVisibility(t *testing.T) {
 		}
 	}
 	yes := true
-	if err := user.UpdateProfile(domain.ProfilePatch{PublicName: &yes, LeaderboardVisible: &yes}, time.Now()); err != nil {
+	if err := user.UpdateProfile(domain.ProfilePatch{
+		PublicName:         &yes,
+		LeaderboardVisible: &yes,
+	}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	public = toPublicUser(user)

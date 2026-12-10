@@ -13,7 +13,11 @@ func TestRecoveryMailCipher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	message := domain.RecoveryMessage{To: "learner@example.com", Purpose: domain.RecoveryReset, Token: "secret-token"}
+	message := domain.RecoveryMessage{
+		To:      "learner@example.com",
+		Purpose: domain.RecoveryReset,
+		Token:   "secret-token",
+	}
 	sealed, err := cipher.Seal(message)
 	if err != nil || bytes.Contains(sealed, []byte(message.Token)) || bytes.Contains(sealed, []byte(message.To)) {
 		t.Fatal("unencrypted payload", err)

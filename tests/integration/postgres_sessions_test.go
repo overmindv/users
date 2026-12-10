@@ -20,7 +20,13 @@ func TestPostgresSessions(t *testing.T) {
 	for _, mutation := range []string{"roles=ARRAY['user','admin']::text[]", "password_hash='newhash'", "deleted_at=clock_timestamp()"} {
 		t.Run(mutation, func(t *testing.T) {
 			id := uuid.NewString()
-			user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("u" + id[:8]), PasswordHash: "hash", Now: time.Now()})
+			user, err := domain.NewUser(domain.NewUserParams{
+				ID:           id,
+				Email:        domain.Email(id + "@example.com"),
+				Username:     domain.Username("u" + id[:8]),
+				PasswordHash: "hash",
+				Now:          time.Now(),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -86,7 +92,13 @@ func TestPostgresPasswordUpgradeRejectsStaleHash(t *testing.T) {
 	pool := throttlePool(t)
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
-	user, _ := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("u" + id[:8]), PasswordHash: "old", Now: time.Now()})
+	user, _ := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.com"),
+		Username:     domain.Username("u" + id[:8]),
+		PasswordHash: "old",
+		Now:          time.Now(),
+	})
 	if err := repo.Create(ctx, user); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +125,13 @@ func TestPostgresSessionRejectsRestoredRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.NewString()
-	u, _ := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("u" + id[:8]), PasswordHash: "hash", Now: time.Now()})
+	u, _ := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.com"),
+		Username:     domain.Username("u" + id[:8]),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err := repo.Create(ctx, u); err != nil {
 		t.Fatal(err)
 	}

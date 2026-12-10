@@ -12,7 +12,9 @@ import (
 	postgresrepo "github.com/overmindv/users/internal/repository/postgres"
 )
 
-type storeFake struct{ owner string }
+type storeFake struct {
+	owner string
+}
 
 func (f *storeFake) AcknowledgePrivacy(_ context.Context, _ string, owner, _, _ string) error {
 	f.owner = owner
@@ -30,11 +32,16 @@ func TestOwnerAcknowledgementScope(t *testing.T) {
 	t.Parallel()
 	store := &storeFake{}
 	mux := http.NewServeMux()
-	Register(mux, nil, store, nil, map[string]privacyowner.Endpoint{"tasks": {Token: "tasks-secret"}, "content": {Token: "content-secret"}}, nil, "context-fixture")
+	Register(mux, nil, store, nil, map[string]privacyowner.Endpoint{"tasks": {
+		Token: "tasks-secret",
+	}, "content": {
+		Token: "content-secret",
+	}}, nil, "context-fixture")
 	path := "/internal/privacy/deletions/" + uuid.NewString() + "/ack"
 	for _, test := range []struct {
-		token, body string
-		want        int
+		token string
+		body  string
+		want  int
 	}{{"wrong", `{"state":"completed"}`, 401}, {"tasks-secret", `{"owner":"content","state":"completed"}`, 409}, {"tasks-secret", `{"state":"completed"}`, 200}} {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(test.body))
 		req.Header.Set("X-Privacy-Service-Token", test.token)

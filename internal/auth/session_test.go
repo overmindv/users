@@ -43,7 +43,13 @@ func TestPersistentSessionRevocation(t *testing.T) {
 	legacy, _, _ := m.Issue("user", nil)
 	store := &sessionMemory{}
 	m.SetSessionStore(store)
-	u, _ := domain.NewUser(domain.NewUserParams{ID: "user", Email: domain.Email("a@example.com"), Username: domain.Username("alice"), PasswordHash: "hash", Now: time.Now()})
+	u, _ := domain.NewUser(domain.NewUserParams{
+		ID:           "user",
+		Email:        domain.Email("a@example.com"),
+		Username:     domain.Username("alice"),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	token, _, err := m.IssueUser(context.Background(), u)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +80,13 @@ func TestSessionHTTP(t *testing.T) {
 	m := NewManager("secret", "users", time.Hour)
 	store := &sessionMemory{}
 	m.SetSessionStore(store)
-	u, _ := domain.NewUser(domain.NewUserParams{ID: "user", Email: domain.Email("a@example.com"), Username: domain.Username("alice"), PasswordHash: "hash", Now: time.Now()})
+	u, _ := domain.NewUser(domain.NewUserParams{
+		ID:           "user",
+		Email:        domain.Email("a@example.com"),
+		Username:     domain.Username("alice"),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	token, _, err := m.IssueUser(context.Background(), u)
 	if err != nil {
 		t.Fatal(err)

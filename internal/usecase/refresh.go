@@ -14,7 +14,13 @@ type RefreshTokenManager interface {
 }
 
 func refreshAuthResult(user *domain.User, tokens domain.SessionTokens) *AuthResult {
-	return &AuthResult{User: user, Token: tokens.AccessToken, ExpiresAt: tokens.AccessExpiresAt, RefreshToken: tokens.RefreshToken, RefreshExpiresAt: tokens.RefreshExpiresAt}
+	return &AuthResult{
+		User:             user,
+		Token:            tokens.AccessToken,
+		ExpiresAt:        tokens.AccessExpiresAt,
+		RefreshToken:     tokens.RefreshToken,
+		RefreshExpiresAt: tokens.RefreshExpiresAt,
+	}
 }
 
 // RefreshSession обновляет credentials после атомарной проверки family хранилищем.

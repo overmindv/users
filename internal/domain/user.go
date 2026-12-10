@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// User представляет aggregate пользователя Users с профилем, ролями и soft delete состоянием.
+// User хранит профиль, роли и отметку об удалении пользователя.
 type User struct {
 	settings        LearnerSettings
 	id              string
@@ -67,8 +67,7 @@ type ProfilePatch struct {
 	Phone              *Phone
 }
 
-// NewUser создаёт нового пользователя из валидированных параметров.
-// На вход получает обязательные поля аккаунта и текущее время, на выход возвращает доменную модель или ошибку валидации.
+// NewUser проверяет обязательные поля и создаёт пользователя.
 func NewUser(params NewUserParams) (*User, error) {
 	if params.ID == "" {
 		return nil, ErrInvalidUserID
@@ -202,8 +201,7 @@ func (u *User) UpdateProfile(patch ProfilePatch, now time.Time) error {
 	return nil
 }
 
-// SoftDelete помечает пользователя удалённым.
-// На вход получает текущее время, на выходе меняет deleted_at и updated_at в доменной модели.
+// SoftDelete помечает пользователя удалённым и обновляет время изменения.
 func (u *User) SoftDelete(now time.Time) {
 	deleted := now.UTC()
 	u.deletedAt = &deleted

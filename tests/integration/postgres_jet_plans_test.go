@@ -18,7 +18,9 @@ import (
 )
 
 // Трассируем настоящий repository, чтобы EXPLAIN не расходился с SQL приложения.
-type queryRecorder struct{ statement string }
+type queryRecorder struct {
+	statement string
+}
 
 func (r *queryRecorder) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
 	fields := strings.Fields(d.SQL)
@@ -136,7 +138,13 @@ func TestRepositoryPagination(t *testing.T) {
 	pool := privacyPool(t)
 	repo := postgresrepo.NewUserRepository(pool)
 	id, topic := uuid.New(), uuid.New()
-	user, err := domain.NewUser(domain.NewUserParams{ID: id.String(), Username: "page_user", Email: "page@example.org", PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id.String(),
+		Username:     "page_user",
+		Email:        "page@example.org",
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +172,10 @@ func TestRepositoryPagination(t *testing.T) {
 	for _, method := range methods {
 		t.Run(method.name, func(t *testing.T) {
 			for _, tc := range []struct {
-				limit, offset, want int
-				code                string
+				limit  int
+				offset int
+				want   int
+				code   string
 			}{{-1, 0, 0, "2201W"}, {0, 0, 0, ""}, {1, 0, 1, ""}, {1, 1, 0, ""}, {1, -1, 0, "2201X"}} {
 				if tc.offset != 0 && !method.hasOffset {
 					continue
