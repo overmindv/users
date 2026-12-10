@@ -56,7 +56,11 @@ func (f recoveryThrottleFake) Check(context.Context, string, string) (bool, erro
 func TestRecoveryOneTimeAndNoTokenResponse(t *testing.T) {
 	t.Parallel()
 	store, cipher := &recoveryStoreFake{}, &recoveryCipherFake{}
-	service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{allowed: true}, recoveryThrottleFake{allowed: true})
+	service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{
+		allowed: true,
+	}, recoveryThrottleFake{
+		allowed: true,
+	})
 	ctx := context.Background()
 	if err := service.Request(ctx, "Learner@example.com", domain.RecoveryReset, "127.0.0.1"); err != nil {
 		t.Fatal(err)
@@ -80,13 +84,19 @@ func TestRecoveryGuards(t *testing.T) {
 	t.Parallel()
 	for _, purpose := range []string{domain.RecoveryReset, domain.RecoveryVerify} {
 		store, cipher := &recoveryStoreFake{}, &recoveryCipherFake{}
-		service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{}, recoveryThrottleFake{allowed: true})
+		service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{}, recoveryThrottleFake{
+			allowed: true,
+		})
 		if err := service.Request(context.Background(), "a@example.com", purpose, "unknown"); err != nil || store.hash != nil {
 			t.Fatal("rate limit reveals request", err)
 		}
 	}
 	store, cipher := &recoveryStoreFake{}, &recoveryCipherFake{}
-	service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{allowed: true}, recoveryThrottleFake{allowed: true})
+	service := NewRecovery(store, cipher, security.PlainTextHasher{}, recoveryThrottleFake{
+		allowed: true,
+	}, recoveryThrottleFake{
+		allowed: true,
+	})
 	ctx := context.Background()
 	if err := service.Request(ctx, "a@example.com", "wrong", "unknown"); err == nil {
 		t.Fatal("wrong purpose")

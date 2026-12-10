@@ -38,8 +38,18 @@ func TestSMTPRejectsPlaintext(t *testing.T) {
 		_, _ = fmt.Fprint(conn, "502 TLS unavailable\r\n")
 		commands <- hello + start
 	}()
-	sender := NewSMTP(config.Recovery{SMTPAddress: listener.Addr().String(), SMTPHost: "localhost", Username: "secret-user", Password: "secret-password", From: "from@example.com"})
-	err = sender.Send(context.Background(), domain.RecoveryMessage{To: "to@example.com", Purpose: domain.RecoveryReset, Token: "code"})
+	sender := NewSMTP(config.Recovery{
+		SMTPAddress: listener.Addr().String(),
+		SMTPHost:    "localhost",
+		Username:    "secret-user",
+		Password:    "secret-password",
+		From:        "from@example.com",
+	})
+	err = sender.Send(context.Background(), domain.RecoveryMessage{
+		To:      "to@example.com",
+		Purpose: domain.RecoveryReset,
+		Token:   "code",
+	})
 	if err == nil {
 		t.Fatal("plaintext delivery accepted")
 	}

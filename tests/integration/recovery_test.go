@@ -34,7 +34,9 @@ func TestRecoveryGraphQL(t *testing.T) {
 	t.Parallel()
 	service := usecase.NewRecovery(recoveryGraphStore{}, recoveryGraphCipher{}, security.PlainTextHasher{}, recoveryGraphThrottle{}, recoveryGraphThrottle{})
 	mux := http.NewServeMux()
-	graphqldelivery.Register(mux, &graphqldelivery.Resolver{Recovery: service}, func(h http.Handler) http.Handler { return h }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	graphqldelivery.Register(mux, &graphqldelivery.Resolver{
+		Recovery: service,
+	}, func(h http.Handler) http.Handler { return h }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for _, address := range []string{"existing@example.com", "unknown@example.com"} {
 		response := postGraphQL(t, mux, "", `mutation($email:String!){requestAccountRecovery(email:$email)}`, map[string]any{"email": address})
 		if len(response.Errors) > 0 || string(response.Data) != `{"requestAccountRecovery":true}` {

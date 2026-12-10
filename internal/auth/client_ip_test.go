@@ -15,9 +15,12 @@ func TestLoginClientIP(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name, secret, signatureSecret, ip string
-		age                               int64
-		want                              string
+		name            string
+		secret          string
+		signatureSecret string
+		ip              string
+		age             int64
+		want            string
 	}{
 		{"valid", "shared-secret", "shared-secret", "198.51.100.9", 0, "198.51.100.9"},
 		{"wrong signature", "shared-secret", "attacker", "198.51.100.9", 0, "192.0.2.1"},

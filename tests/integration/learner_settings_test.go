@@ -20,12 +20,20 @@ func TestLearnerSettingsGraphQL(t *testing.T) {
 	t.Parallel()
 	repository := newGraphQLUserRepository()
 	jwt := auth.NewManager("test-secret", "users", time.Hour)
-	users := usecase.NewUserService(repository, security.PlainTextHasher{}, jwt, &graphQLIDs{values: []string{"admin-id", "student-id"}}, graphQLClock{})
-	if err := users.EnsureBootstrapSuperuser(context.Background(), usecase.BootstrapSuperuserInput{Email: "admin@example.com", Password: "password", Username: "superadmin"}); err != nil {
+	users := usecase.NewUserService(repository, security.PlainTextHasher{}, jwt, &graphQLIDs{
+		values: []string{"admin-id", "student-id"},
+	}, graphQLClock{})
+	if err := users.EnsureBootstrapSuperuser(context.Background(), usecase.BootstrapSuperuserInput{
+		Email:    "admin@example.com",
+		Password: "password",
+		Username: "superadmin",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	graphqldelivery.Register(mux, &graphqldelivery.Resolver{Users: users}, func(h http.Handler) http.Handler { return auth.OptionalHTTP(jwt, h) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	graphqldelivery.Register(mux, &graphqldelivery.Resolver{
+		Users: users,
+	}, func(h http.Handler) http.Handler { return auth.OptionalHTTP(jwt, h) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	owner, id := registerViaGraphQL(t, mux)
 	admin := loginViaGraphQL(t, mux, "admin@example.com", "password")
 	for _, token := range []string{owner, ""} {
@@ -47,8 +55,10 @@ func TestLearnerSettingsGraphQL(t *testing.T) {
 	}
 	var data struct {
 		UpdateUser struct {
-			Timezone, Locale               string
-			PublicName, LeaderboardVisible bool
+			Timezone           string
+			Locale             string
+			PublicName         bool
+			LeaderboardVisible bool
 		}
 	}
 	decodeData(t, response.Data, &data)

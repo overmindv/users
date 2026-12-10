@@ -19,7 +19,11 @@ type fakeRepository struct {
 }
 
 // newFakeRepository создаёт пустой in-memory repository для тестов.
-func newFakeRepository() *fakeRepository { return &fakeRepository{users: map[string]*domain.User{}} }
+func newFakeRepository() *fakeRepository {
+	return &fakeRepository{
+		users: map[string]*domain.User{},
+	}
+}
 
 // Create сохраняет пользователя и имитирует уникальность email/username.
 func (r *fakeRepository) Create(_ context.Context, user *domain.User) error {
@@ -186,13 +190,17 @@ func (g *sequenceIDs) New() string {
 }
 
 // fakeClock возвращает фиксированное время для стабильных тестов.
-type fakeClock struct{ now time.Time }
+type fakeClock struct {
+	now time.Time
+}
 
 // Now возвращает фиксированное UTC-время из fakeClock.
 func (c fakeClock) Now() time.Time { return c.now }
 
 // fakeTokens выпускает предсказуемые token values для unit-тестов.
-type fakeTokens struct{ err error }
+type fakeTokens struct {
+	err error
+}
 
 // Issue возвращает test token или заданную ошибку.
 func (t fakeTokens) Issue(id string, _ []string) (string, time.Time, error) {
@@ -240,12 +248,19 @@ func TestSetAvatarValidatesAndClears(t *testing.T) {
 	repository := newFakeRepository()
 	media := &fakeMedia{}
 	service := NewUserServiceWithMedia(repository, security.PlainTextHasher{}, fakeTokens{}, fakeIDs{}, fakeClock{time.Date(2026, 8, 17, 0, 0, 0, 0, time.UTC)}, media)
-	registered, err := service.Register(context.Background(), RegisterInput{Email: "avatar@example.com", Password: "password", Username: "avatar_user"})
+	registered, err := service.Register(context.Background(), RegisterInput{
+		Email:    "avatar@example.com",
+		Password: "password",
+		Username: "avatar_user",
+	})
 	if err != nil {
 		t.Fatalf("зарегистрировать пользователя: %v", err)
 	}
 	fileID := "11111111-1111-1111-1111-111111111111"
-	updated, err := service.SetAvatar(context.Background(), SetAvatarInput{UserID: registered.User.ID(), FileID: &fileID})
+	updated, err := service.SetAvatar(context.Background(), SetAvatarInput{
+		UserID: registered.User.ID(),
+		FileID: &fileID,
+	})
 	if err != nil {
 		t.Fatalf("установить аватар: %v", err)
 	}
@@ -253,7 +268,9 @@ func TestSetAvatarValidatesAndClears(t *testing.T) {
 		t.Fatalf("аватар или media validation не сохранены: user=%+v media=%+v", updated, media)
 	}
 	media.fileID = ""
-	updated, err = service.SetAvatar(context.Background(), SetAvatarInput{UserID: registered.User.ID()})
+	updated, err = service.SetAvatar(context.Background(), SetAvatarInput{
+		UserID: registered.User.ID(),
+	})
 	if err != nil {
 		t.Fatalf("очистить аватар: %v", err)
 	}
@@ -270,7 +287,11 @@ func TestRegisterLoginUpdateDelete(t *testing.T) {
 	service := newService(repository)
 	ctx := context.Background()
 
-	registered, err := service.Register(ctx, RegisterInput{Email: "Alice@example.com", Password: "password", Username: "alice"})
+	registered, err := service.Register(ctx, RegisterInput{
+		Email:    "Alice@example.com",
+		Password: "password",
+		Username: "alice",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,13 +299,20 @@ func TestRegisterLoginUpdateDelete(t *testing.T) {
 		t.Fatalf("unexpected registration: %+v", registered)
 	}
 
-	loggedIn, err := service.Login(ctx, LoginInput{Email: "alice@example.com", Password: "password"})
+	loggedIn, err := service.Login(ctx, LoginInput{
+		Email:    "alice@example.com",
+		Password: "password",
+	})
 	if err != nil || loggedIn.User.ID() != "user-id" {
 		t.Fatalf("Login() = %+v, %v", loggedIn, err)
 	}
 
 	name, username := "Alice", "alice_new"
-	updated, err := service.Update(ctx, UpdateUserInput{ID: "user-id", FirstName: &name, Username: &username})
+	updated, err := service.Update(ctx, UpdateUserInput{
+		ID:        "user-id",
+		FirstName: &name,
+		Username:  &username,
+	})
 
 	if err != nil || updated.FirstName() != name || updated.Username().String() != username {
 		t.Fatalf("Update() = %+v, %v", updated, err)
@@ -307,15 +335,27 @@ func TestValidationAndConflicts(t *testing.T) {
 	service := newService(repository)
 	ctx := context.Background()
 
-	if _, err := service.Register(ctx, RegisterInput{Email: "bad", Password: "password", Username: "alice"}); !errors.Is(err, domain.ErrInvalidEmail) {
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:    "bad",
+		Password: "password",
+		Username: "alice",
+	}); !errors.Is(err, domain.ErrInvalidEmail) {
 		t.Fatalf("expected invalid email, got %v", err)
 	}
 
-	if _, err := service.Register(ctx, RegisterInput{Email: "a@example.com", Password: "short", Username: "alice"}); !errors.Is(err, domain.ErrInvalidPassword) {
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:    "a@example.com",
+		Password: "short",
+		Username: "alice",
+	}); !errors.Is(err, domain.ErrInvalidPassword) {
 		t.Fatalf("expected invalid password, got %v", err)
 	}
 
-	input := RegisterInput{Email: "a@example.com", Password: "password", Username: "alice"}
+	input := RegisterInput{
+		Email:    "a@example.com",
+		Password: "password",
+		Username: "alice",
+	}
 	if _, err := service.Register(ctx, input); err != nil {
 		t.Fatal(err)
 	}
@@ -324,16 +364,26 @@ func TestValidationAndConflicts(t *testing.T) {
 		t.Fatalf("expected conflict, got %v", err)
 	}
 
-	second := RegisterInput{Email: "b@example.com", Password: "password", Username: "alice"}
+	second := RegisterInput{
+		Email:    "b@example.com",
+		Password: "password",
+		Username: "alice",
+	}
 	if _, err := service.Register(ctx, second); !errors.Is(err, domain.ErrUsernameExists) {
 		t.Fatalf("expected username conflict, got %v", err)
 	}
 
-	if _, err := service.Login(ctx, LoginInput{Email: input.Email, Password: "incorrect"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+	if _, err := service.Login(ctx, LoginInput{
+		Email:    input.Email,
+		Password: "incorrect",
+	}); !errors.Is(err, domain.ErrInvalidCredentials) {
 		t.Fatalf("expected invalid credentials, got %v", err)
 	}
 
-	if _, err := service.Login(ctx, LoginInput{Email: "none@example.com", Password: "password"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+	if _, err := service.Login(ctx, LoginInput{
+		Email:    "none@example.com",
+		Password: "password",
+	}); !errors.Is(err, domain.ErrInvalidCredentials) {
 		t.Fatalf("expected unknown user login to fail, got %v", err)
 	}
 
@@ -351,28 +401,45 @@ func TestUpdateValidationAndClearBirthDate(t *testing.T) {
 	ctx := context.Background()
 	birthDate := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	if _, err := service.Register(ctx, RegisterInput{Email: "a@example.com", Password: "password", Username: "alice", BirthDate: &birthDate}); err != nil {
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:     "a@example.com",
+		Password:  "password",
+		Username:  "alice",
+		BirthDate: &birthDate,
+	}); err != nil {
 		t.Fatal(err)
 	}
 
 	badUsername := "!"
-	if _, err := service.Update(ctx, UpdateUserInput{ID: "user-id", Username: &badUsername}); !errors.Is(err, domain.ErrInvalidUsername) {
+	if _, err := service.Update(ctx, UpdateUserInput{
+		ID:       "user-id",
+		Username: &badUsername,
+	}); !errors.Is(err, domain.ErrInvalidUsername) {
 		t.Fatalf("expected invalid username, got %v", err)
 	}
 
 	badPhone := "8999"
-	if _, err := service.Update(ctx, UpdateUserInput{ID: "user-id", Phone: &badPhone}); !errors.Is(err, domain.ErrInvalidPhone) {
+	if _, err := service.Update(ctx, UpdateUserInput{
+		ID:    "user-id",
+		Phone: &badPhone,
+	}); !errors.Is(err, domain.ErrInvalidPhone) {
 		t.Fatalf("expected invalid phone, got %v", err)
 	}
 
-	updated, err := service.Update(ctx, UpdateUserInput{ID: "user-id", ClearBirthDate: true})
+	updated, err := service.Update(ctx, UpdateUserInput{
+		ID:             "user-id",
+		ClearBirthDate: true,
+	})
 	if err != nil || updated.BirthDate() != nil {
 		t.Fatalf("clear birth date = %+v, %v", updated, err)
 	}
 
 	repository.updateErr = errors.New("write failed")
 	name := "Updated"
-	if _, err := service.Update(ctx, UpdateUserInput{ID: "user-id", FirstName: &name}); err == nil {
+	if _, err := service.Update(ctx, UpdateUserInput{
+		ID:        "user-id",
+		FirstName: &name,
+	}); err == nil {
 		t.Fatal("expected update error")
 	}
 }
@@ -386,12 +453,22 @@ func TestDependencyErrors(t *testing.T) {
 	clock := fakeClock{time.Now()}
 
 	service := NewUserService(repository, brokenHasher{}, fakeTokens{}, fakeIDs{}, clock)
-	if _, err := service.Register(ctx, RegisterInput{Email: "a@example.com", Password: "password", Username: "alice"}); err == nil {
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:    "a@example.com",
+		Password: "password",
+		Username: "alice",
+	}); err == nil {
 		t.Fatal("expected hash error")
 	}
 
-	service = NewUserService(repository, security.PlainTextHasher{}, fakeTokens{err: errors.New("sign failed")}, fakeIDs{}, clock)
-	if _, err := service.Register(ctx, RegisterInput{Email: "a@example.com", Password: "password", Username: "alice"}); err == nil {
+	service = NewUserService(repository, security.PlainTextHasher{}, fakeTokens{
+		err: errors.New("sign failed"),
+	}, fakeIDs{}, clock)
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:    "a@example.com",
+		Password: "password",
+		Username: "alice",
+	}); err == nil {
 		t.Fatal("expected token error")
 	}
 
@@ -405,12 +482,19 @@ func TestDependencyErrors(t *testing.T) {
 		t.Fatal("expected read error")
 	}
 
-	if _, err := service.Login(ctx, LoginInput{Email: "a@example.com", Password: "password"}); err == nil {
+	if _, err := service.Login(ctx, LoginInput{
+		Email:    "a@example.com",
+		Password: "password",
+	}); err == nil {
 		t.Fatal("expected login repository error")
 	}
 
 	repository.err = nil
-	if _, err := service.Register(ctx, RegisterInput{Email: "c@example.com", Password: "password", Username: "charlie"}); err != nil {
+	if _, err := service.Register(ctx, RegisterInput{
+		Email:    "c@example.com",
+		Password: "password",
+		Username: "charlie",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -427,12 +511,17 @@ func TestListBoundsAndRepositoryErrors(t *testing.T) {
 	repository := newFakeRepository()
 	service := newService(repository)
 
-	if users, err := service.List(context.Background(), ListUsersInput{Limit: -1, Offset: -1}); err != nil || len(users) != 0 {
+	if users, err := service.List(context.Background(), ListUsersInput{
+		Limit:  -1,
+		Offset: -1,
+	}); err != nil || len(users) != 0 {
 		t.Fatalf("List() = %v, %v", users, err)
 	}
 
 	repository.err = errors.New("database unavailable")
-	if _, err := service.List(context.Background(), ListUsersInput{Limit: 200}); err == nil {
+	if _, err := service.List(context.Background(), ListUsersInput{
+		Limit: 200,
+	}); err == nil {
 		t.Fatal("expected repository error")
 	}
 }
@@ -477,7 +566,9 @@ func TestAdminCanPromoteRegularUser(t *testing.T) {
 	t.Parallel()
 
 	repository := newFakeRepository()
-	ids := &sequenceIDs{values: []string{"admin-id", "student-id"}}
+	ids := &sequenceIDs{
+		values: []string{"admin-id", "student-id"},
+	}
 	service := NewUserService(repository, security.PlainTextHasher{}, fakeTokens{}, ids, fakeClock{time.Date(2026, 6, 27, 0, 0, 0, 0, time.UTC)})
 	ctx := context.Background()
 

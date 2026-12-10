@@ -29,7 +29,9 @@ func (s *reviewGrantStub) CheckReviewGrants(context.Context, uuid.UUID, []uuid.U
 	return s.ids, s.err
 }
 
-type reviewTopicStub struct{ err error }
+type reviewTopicStub struct {
+	err error
+}
 
 func (s *reviewTopicStub) CheckActiveTopic(context.Context, uuid.UUID) error { return s.err }
 
@@ -37,11 +39,18 @@ func TestReviewGrantChange(t *testing.T) {
 	t.Parallel()
 
 	store := &reviewGrantStub{}
-	topic := &reviewTopicStub{err: domain.ErrInactiveReviewTopic}
+	topic := &reviewTopicStub{
+		err: domain.ErrInactiveReviewTopic,
+	}
 	grants := NewReviewGrants(store, topic)
 	valid := domain.ReviewGrantChange{
-		ActorID: uuid.New(), SessionID: uuid.New(), SessionVersion: 1, UserID: uuid.New(), TopicID: uuid.New(),
-		Reason: "qualification_verified", Grant: true,
+		ActorID:        uuid.New(),
+		SessionID:      uuid.New(),
+		SessionVersion: 1,
+		UserID:         uuid.New(),
+		TopicID:        uuid.New(),
+		Reason:         "qualification_verified",
+		Grant:          true,
 	}
 	noSession, self, noReason := valid, valid, valid
 	noSession.SessionID, self.UserID, noReason.Reason = uuid.Nil, valid.ActorID, ""
@@ -70,7 +79,9 @@ func TestReviewGrantChange(t *testing.T) {
 func TestReviewGrantReads(t *testing.T) {
 	t.Parallel()
 
-	store := &reviewGrantStub{ids: []uuid.UUID{uuid.New(), uuid.New()}}
+	store := &reviewGrantStub{
+		ids: []uuid.UUID{uuid.New(), uuid.New()},
+	}
 	grants := NewReviewGrants(store, &reviewTopicStub{})
 	topic := uuid.New()
 	for _, limit := range []int{0, 101} {

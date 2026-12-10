@@ -22,7 +22,10 @@ func TestPrivacyDisabledAndOwnerValidation(t *testing.T) {
 	}
 	owners := map[string]privacyowner.Endpoint{}
 	for _, owner := range domain.PrivacyOwners {
-		owners[owner] = privacyowner.Endpoint{URL: "https://" + owner + ".example.org", Token: owner + strings.Repeat("x", 32)}
+		owners[owner] = privacyowner.Endpoint{
+			URL:   "https://" + owner + ".example.org",
+			Token: owner + strings.Repeat("x", 32),
+		}
 	}
 	write := func() {
 		data, marshalErr := json.Marshal(owners)
@@ -36,7 +39,10 @@ func TestPrivacyDisabledAndOwnerValidation(t *testing.T) {
 	if err != nil || !cfg.Enabled {
 		t.Fatal("valid privacy config rejected", err)
 	}
-	owners["tasks"] = privacyowner.Endpoint{URL: "http://untrusted.example.org", Token: strings.Repeat("a", 32)}
+	owners["tasks"] = privacyowner.Endpoint{
+		URL:   "http://untrusted.example.org",
+		Token: strings.Repeat("a", 32),
+	}
 	write()
 	if _, err = loadPrivacy(); err == nil {
 		t.Fatal("cleartext remote endpoint accepted")

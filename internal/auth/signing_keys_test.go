@@ -73,7 +73,11 @@ func TestEd25519LegacyDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{Subject: "user", Issuer: "users", ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour))}).SignedString([]byte("legacy"))
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+		Subject:   "user",
+		Issuer:    "users",
+		ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+	}).SignedString([]byte("legacy"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +111,13 @@ func TestEd25519SessionAndRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.SetSessionStore(signingSessionStore{})
-	user, err := domain.NewUser(domain.NewUserParams{ID: "user", Email: "u@example.com", Username: "testuser", PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           "user",
+		Email:        "u@example.com",
+		Username:     "testuser",
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +128,14 @@ func TestEd25519SessionAndRefresh(t *testing.T) {
 	if _, err = m.Parse(access); err != nil {
 		t.Fatal("durable access", err)
 	}
-	m.SetRefreshStore(&refreshStoreStub{grant: domain.RefreshGrant{UserID: "user", SecurityVersion: 1, AccessExpiresAt: time.Now().Add(10 * time.Minute), RefreshExpiresAt: time.Now().Add(time.Hour)}})
+	m.SetRefreshStore(&refreshStoreStub{
+		grant: domain.RefreshGrant{
+			UserID:           "user",
+			SecurityVersion:  1,
+			AccessExpiresAt:  time.Now().Add(10 * time.Minute),
+			RefreshExpiresAt: time.Now().Add(time.Hour),
+		},
+	})
 	first, err := m.IssueRefreshSession(context.Background(), user)
 	if err != nil {
 		t.Fatal(err)

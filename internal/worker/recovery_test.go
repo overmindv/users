@@ -9,12 +9,19 @@ import (
 	postgresrepo "github.com/overmindv/users/internal/repository/postgres"
 )
 
-type recoveryQueueFake struct{ retries, completions int }
+type recoveryQueueFake struct {
+	retries     int
+	completions int
+}
 
 const recoveryClaim = "claim"
 
 func (*recoveryQueueFake) Claim(context.Context) (postgresrepo.RecoveryMail, bool, error) {
-	return postgresrepo.RecoveryMail{ID: "mail", ClaimToken: recoveryClaim, Payload: []byte("encrypted")}, true, nil
+	return postgresrepo.RecoveryMail{
+		ID:         "mail",
+		ClaimToken: recoveryClaim,
+		Payload:    []byte("encrypted"),
+	}, true, nil
 }
 func (q *recoveryQueueFake) Complete(_ context.Context, mail postgresrepo.RecoveryMail) error {
 	if mail.ClaimToken != recoveryClaim {
@@ -37,17 +44,25 @@ func (*recoveryQueueFake) Cleanup(context.Context) error { return nil }
 type recoveryOpenerFake struct{}
 
 func (recoveryOpenerFake) Open([]byte) (domain.RecoveryMessage, error) {
-	return domain.RecoveryMessage{To: "a@example.com", Token: "token", Purpose: domain.RecoveryReset}, nil
+	return domain.RecoveryMessage{
+		To:      "a@example.com",
+		Token:   "token",
+		Purpose: domain.RecoveryReset,
+	}, nil
 }
 
-type recoverySenderFake struct{ err error }
+type recoverySenderFake struct {
+	err error
+}
 
 func (s recoverySenderFake) Send(context.Context, domain.RecoveryMessage) error { return s.err }
 
 func TestRecoverySMTPOutage(t *testing.T) {
 	t.Parallel()
 	queue := &recoveryQueueFake{}
-	worker := NewRecovery(queue, recoveryOpenerFake{}, recoverySenderFake{err: errors.New("smtp unavailable")}, nil)
+	worker := NewRecovery(queue, recoveryOpenerFake{}, recoverySenderFake{
+		err: errors.New("smtp unavailable"),
+	}, nil)
 	if err := worker.runOne(context.Background()); err != nil {
 		t.Fatal(err)
 	}

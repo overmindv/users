@@ -55,7 +55,13 @@ func TestAvatarDeliveryFencing(t *testing.T) {
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
 	suffix := id[:8]
-	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(suffix + "@example.org"), Username: domain.Username("av_" + suffix), PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(suffix + "@example.org"),
+		Username:     domain.Username("av_" + suffix),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

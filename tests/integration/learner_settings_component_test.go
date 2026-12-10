@@ -23,7 +23,14 @@ func TestLearnerSettingsPostgres(t *testing.T) {
 	defer pool.Close()
 	repo := postgresrepo.NewUserRepository(pool)
 	suffix := uuid.NewString()[:8]
-	user, err := domain.NewUser(domain.NewUserParams{ID: uuid.NewString(), Email: domain.Email(suffix + "@example.org"), Username: domain.Username("u_" + suffix), PasswordHash: "hash", FirstName: "Secret" + suffix, Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           uuid.NewString(),
+		Email:        domain.Email(suffix + "@example.org"),
+		Username:     domain.Username("u_" + suffix),
+		PasswordHash: "hash",
+		FirstName:    "Secret" + suffix,
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +42,12 @@ func TestLearnerSettingsPostgres(t *testing.T) {
 		t.Fatal("private name searchable", err)
 	}
 	yes, zone, locale := true, "Asia/Tokyo", "ja-JP"
-	patch := domain.ProfilePatch{PublicName: &yes, LeaderboardVisible: &yes, Timezone: &zone, Locale: &locale}
+	patch := domain.ProfilePatch{
+		PublicName:         &yes,
+		LeaderboardVisible: &yes,
+		Timezone:           &zone,
+		Locale:             &locale,
+	}
 	if err := user.UpdateProfile(patch, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +63,10 @@ func TestLearnerSettingsPostgres(t *testing.T) {
 		t.Fatal("public name not searchable", err)
 	}
 	no := false
-	privatePatch := domain.ProfilePatch{PublicName: &no, LeaderboardVisible: &no}
+	privatePatch := domain.ProfilePatch{
+		PublicName:         &no,
+		LeaderboardVisible: &no,
+	}
 	if err := restored.UpdateProfile(privatePatch, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +97,13 @@ func TestCitextLookupAndRank(t *testing.T) {
 	ids := make([]string, 0, len(names))
 	for _, name := range names {
 		id := uuid.NewString()
-		user, err := domain.NewUser(domain.NewUserParams{ID: id, Username: domain.Username(name), Email: domain.Email(name + "@example.org"), PasswordHash: "hash", Now: created})
+		user, err := domain.NewUser(domain.NewUserParams{
+			ID:           id,
+			Username:     domain.Username(name),
+			Email:        domain.Email(name + "@example.org"),
+			PasswordHash: "hash",
+			Now:          created,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

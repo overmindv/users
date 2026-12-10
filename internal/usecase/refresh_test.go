@@ -22,10 +22,21 @@ func (s *refreshTokensStub) IssueRefreshSession(_ context.Context, u *domain.Use
 	s.issued = true
 	s.user = u
 
-	return domain.SessionTokens{UserID: u.ID(), AccessToken: "access", RefreshToken: "refresh", AccessExpiresAt: time.Now().Add(time.Hour), RefreshExpiresAt: time.Now().Add(24 * time.Hour)}, s.failure
+	return domain.SessionTokens{
+		UserID:           u.ID(),
+		AccessToken:      "access",
+		RefreshToken:     "refresh",
+		AccessExpiresAt:  time.Now().Add(time.Hour),
+		RefreshExpiresAt: time.Now().Add(24 * time.Hour),
+	}, s.failure
 }
 func (s *refreshTokensStub) RefreshSession(context.Context, string) (domain.SessionTokens, error) {
-	return domain.SessionTokens{User: s.user, UserID: fakeUserID, AccessToken: "next", RefreshToken: "next-refresh"}, s.failure
+	return domain.SessionTokens{
+		User:         s.user,
+		UserID:       fakeUserID,
+		AccessToken:  "next",
+		RefreshToken: "next-refresh",
+	}, s.failure
 }
 func (s *refreshTokensStub) RevokeRefreshSession(context.Context, string) error {
 	s.revoked = true
@@ -39,7 +50,12 @@ func TestRefreshUsecase(t *testing.T) {
 	repo := newFakeRepository()
 	tokens := &refreshTokensStub{}
 	svc := NewUserService(repo, security.PlainTextHasher{}, tokens, fakeIDs{}, fakeClock{time.Now()})
-	result, err := svc.Register(ctx, RegisterInput{Email: "refresh@example.com", Password: "password123", Username: "refreshuser", RefreshSession: true})
+	result, err := svc.Register(ctx, RegisterInput{
+		Email:          "refresh@example.com",
+		Password:       "password123",
+		Username:       "refreshuser",
+		RefreshSession: true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +73,11 @@ func TestRefreshUsecase(t *testing.T) {
 	if _, err = svc.RefreshSession(ctx, "used"); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if _, err = svc.Login(ctx, LoginInput{Email: "refresh@example.com", Password: "password123", RefreshSession: true}); !errors.Is(err, domain.ErrUnauthorized) {
+	if _, err = svc.Login(ctx, LoginInput{
+		Email:          "refresh@example.com",
+		Password:       "password123",
+		RefreshSession: true,
+	}); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal(err)
 	}
 	tokens.failure = nil

@@ -23,7 +23,13 @@ func TestPrivacyDeletionAtomic(t *testing.T) {
 	pool := privacyPool(t)
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
-	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.org"), Username: domain.Username("p_" + id[:8]), PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.org"),
+		Username:     domain.Username("p_" + id[:8]),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +42,15 @@ func TestPrivacyDeletionAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof := sha256.Sum256([]byte("fixture-receipt"))
-	export, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{ID: uuid.NewString(), UserID: id, SessionID: session, Kind: "export", PasswordHash: "hash", SecurityVersion: version, ReceiptHash: proof[:]})
+	export, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{
+		ID:              uuid.NewString(),
+		UserID:          id,
+		SessionID:       session,
+		Kind:            "export",
+		PasswordHash:    "hash",
+		SecurityVersion: version,
+		ReceiptHash:     proof[:],
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +61,15 @@ func TestPrivacyDeletionAtomic(t *testing.T) {
 	if err != nil || !found {
 		t.Fatal("export preparation", err)
 	}
-	prepared, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{ID: uuid.NewString(), UserID: id, SessionID: session, Kind: "delete", PasswordHash: "hash", SecurityVersion: version, ReceiptHash: proof[:]})
+	prepared, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{
+		ID:              uuid.NewString(),
+		UserID:          id,
+		SessionID:       session,
+		Kind:            "delete",
+		PasswordHash:    "hash",
+		SecurityVersion: version,
+		ReceiptHash:     proof[:],
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +82,11 @@ func TestPrivacyDeletionAtomic(t *testing.T) {
 	if _, err = repo.CheckSession(ctx, id, session, version); err == nil {
 		t.Fatal("session survived")
 	}
-	if err = repo.SavePrivacyExport(ctx, exportJob, domain.ExportPage{UserID: id, Watermark: "old", Records: []domain.ExportRecord{}}); err == nil {
+	if err = repo.SavePrivacyExport(ctx, exportJob, domain.ExportPage{
+		UserID:    id,
+		Watermark: "old",
+		Records:   []domain.ExportRecord{},
+	}); err == nil {
 		t.Fatal("export resurrected after deletion")
 	}
 	var events, ledger int
@@ -166,7 +192,13 @@ func TestPrivacyExportRepeatAndExpiry(t *testing.T) {
 	ctx := t.Context()
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
-	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.org"), Username: domain.Username("exp_" + id[:8]), PasswordHash: "do-not-export", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.org"),
+		Username:     domain.Username("exp_" + id[:8]),
+		PasswordHash: "do-not-export",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +212,15 @@ func TestPrivacyExportRepeatAndExpiry(t *testing.T) {
 	}
 	proof := sha256.Sum256([]byte("export-proof"))
 	for range 2 {
-		request, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{ID: uuid.NewString(), UserID: id, SessionID: session, Kind: "export", PasswordHash: user.PasswordHash(), SecurityVersion: version, ReceiptHash: proof[:]})
+		request, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{
+			ID:              uuid.NewString(),
+			UserID:          id,
+			SessionID:       session,
+			Kind:            "export",
+			PasswordHash:    user.PasswordHash(),
+			SecurityVersion: version,
+			ReceiptHash:     proof[:],
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +234,11 @@ func TestPrivacyExportRepeatAndExpiry(t *testing.T) {
 			}
 			stale := job
 			stale.ClaimToken = uuid.NewString()
-			page := domain.ExportPage{UserID: id, Watermark: "snapshot", Records: []domain.ExportRecord{}}
+			page := domain.ExportPage{
+				UserID:    id,
+				Watermark: "snapshot",
+				Records:   []domain.ExportRecord{},
+			}
 			if err = repo.SavePrivacyExport(ctx, stale, page); err == nil {
 				t.Fatal("stale claim accepted")
 			}
@@ -225,7 +269,15 @@ func TestPrivacyExportRepeatAndExpiry(t *testing.T) {
 	}
 	prepare := func() domain.PrivacyRequest {
 		t.Helper()
-		request, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{ID: uuid.NewString(), UserID: id, SessionID: session, Kind: "delete", PasswordHash: user.PasswordHash(), SecurityVersion: version, ReceiptHash: proof[:]})
+		request, err := repo.PreparePrivacy(ctx, domain.PrivacyPreparation{
+			ID:              uuid.NewString(),
+			UserID:          id,
+			SessionID:       session,
+			Kind:            "delete",
+			PasswordHash:    user.PasswordHash(),
+			SecurityVersion: version,
+			ReceiptHash:     proof[:],
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

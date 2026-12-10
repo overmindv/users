@@ -48,7 +48,10 @@ func TestLoginLazyMigratesLegacyPasswordHash(t *testing.T) {
 		fakeClock{time.Date(2026, 9, 11, 0, 0, 0, 0, time.UTC)},
 	)
 
-	if _, err := service.Login(context.Background(), LoginInput{Email: "migrate@example.com", Password: "secret-pass"}); err != nil {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "migrate@example.com",
+		Password: "secret-pass",
+	}); err != nil {
 		t.Fatalf("expected legacy login to succeed: %v", err)
 	}
 
@@ -79,7 +82,10 @@ func TestLoginLegacyWrongPasswordNotMigrated(t *testing.T) {
 	repository.users[legacy.ID()] = legacy
 
 	service := NewUserService(repository, security.NewArgon2IDHasher(), fakeTokens{}, fakeIDs{}, fakeClock{time.Now().UTC()})
-	if _, err := service.Login(context.Background(), LoginInput{Email: "migrate@example.com", Password: "wrong"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "migrate@example.com",
+		Password: "wrong",
+	}); !errors.Is(err, domain.ErrInvalidCredentials) {
 		t.Fatalf("expected invalid credentials, got %v", err)
 	}
 	if repository.users[legacy.ID()].PasswordHash() != "secret-pass" {
@@ -95,19 +101,29 @@ func TestLoginEnforcesRateLimit(t *testing.T) {
 	now := time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC)
 
 	service := NewUserService(repository, security.NewArgon2IDHasher(), fakeTokens{}, fakeIDs{}, fakeClock{now.Add(-time.Hour)})
-	if _, err := service.Register(context.Background(), RegisterInput{Email: "limited@example.com", Password: "password", Username: "limited"}); err != nil {
+	if _, err := service.Register(context.Background(), RegisterInput{
+		Email:    "limited@example.com",
+		Password: "password",
+		Username: "limited",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	service.SetLoginThrottler(security.NewMemoryLoginThrottler(3, time.Minute))
 
 	for i := 0; i < 3; i++ {
-		if _, err := service.Login(context.Background(), LoginInput{Email: "limited@example.com", Password: "wrong"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+		if _, err := service.Login(context.Background(), LoginInput{
+			Email:    "limited@example.com",
+			Password: "wrong",
+		}); !errors.Is(err, domain.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: expected invalid credentials, got %v", i, err)
 		}
 	}
 
 	// Даже корректный пароль не пропустится после исчерпания лимита.
-	if _, err := service.Login(context.Background(), LoginInput{Email: "limited@example.com", Password: "password"}); !errors.Is(err, domain.ErrTooManyRequests) {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "limited@example.com",
+		Password: "password",
+	}); !errors.Is(err, domain.ErrTooManyRequests) {
 		t.Fatalf("expected too many requests, got %v", err)
 	}
 }
@@ -120,34 +136,52 @@ func TestLoginResetsCounterOnSuccess(t *testing.T) {
 	now := time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC)
 
 	service := NewUserService(repository, security.NewArgon2IDHasher(), fakeTokens{}, fakeIDs{}, fakeClock{now.Add(-time.Hour)})
-	if _, err := service.Register(context.Background(), RegisterInput{Email: "reset@example.com", Password: "password", Username: "reset"}); err != nil {
+	if _, err := service.Register(context.Background(), RegisterInput{
+		Email:    "reset@example.com",
+		Password: "password",
+		Username: "reset",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	service.SetLoginThrottler(security.NewMemoryLoginThrottler(2, time.Minute))
 
 	// Один неудачный вход, затем успешный — счётчик сбрасывается.
-	if _, err := service.Login(context.Background(), LoginInput{Email: "reset@example.com", Password: "wrong"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "reset@example.com",
+		Password: "wrong",
+	}); !errors.Is(err, domain.ErrInvalidCredentials) {
 		t.Fatalf("expected invalid credentials, got %v", err)
 	}
-	if _, err := service.Login(context.Background(), LoginInput{Email: "reset@example.com", Password: "password"}); err != nil {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "reset@example.com",
+		Password: "password",
+	}); err != nil {
 		t.Fatalf("successful login after one failure: %v", err)
 	}
 
 	// Снова исчерпываем лимит и убеждаемся, что блок сработал.
 	for i := 0; i < 2; i++ {
-		if _, err := service.Login(context.Background(), LoginInput{Email: "reset@example.com", Password: "wrong"}); err == nil {
+		if _, err := service.Login(context.Background(), LoginInput{
+			Email:    "reset@example.com",
+			Password: "wrong",
+		}); err == nil {
 			t.Fatal("expected failed login")
 		}
 	}
-	if _, err := service.Login(context.Background(), LoginInput{Email: "reset@example.com", Password: "password"}); !errors.Is(err, domain.ErrTooManyRequests) {
+	if _, err := service.Login(context.Background(), LoginInput{
+		Email:    "reset@example.com",
+		Password: "password",
+	}); !errors.Is(err, domain.ErrTooManyRequests) {
 		t.Fatalf("expected too many requests after renewed failures, got %v", err)
 	}
 }
 
 type loginThrottleStub struct {
-	allowed            bool
-	checkErr, resetErr error
-	email, ip          string
+	allowed  bool
+	checkErr error
+	resetErr error
+	email    string
+	ip       string
 }
 
 func (s *loginThrottleStub) Check(_ context.Context, email, ip string) (bool, error) {
@@ -162,13 +196,24 @@ func TestLoginThrottleFailsClosedAndUsesNormalizedIdentity(t *testing.T) {
 
 	repo := newFakeRepository()
 	service := NewUserService(repo, security.PlainTextHasher{}, fakeTokens{}, fakeIDs{}, fakeClock{time.Now()})
-	if _, err := service.Register(context.Background(), RegisterInput{Email: "user@example.com", Password: "password", Username: "user"}); err != nil {
+	if _, err := service.Register(context.Background(), RegisterInput{
+		Email:    "user@example.com",
+		Password: "password",
+		Username: "user",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	failure := errors.New("storage unavailable")
-	throttle := &loginThrottleStub{allowed: true, checkErr: failure}
+	throttle := &loginThrottleStub{
+		allowed:  true,
+		checkErr: failure,
+	}
 	service.SetLoginThrottler(throttle)
-	input := LoginInput{Email: " USER@EXAMPLE.COM ", Password: "password", ClientIP: "192.0.2.1"}
+	input := LoginInput{
+		Email:    " USER@EXAMPLE.COM ",
+		Password: "password",
+		ClientIP: "192.0.2.1",
+	}
 	if result, err := service.Login(context.Background(), input); result != nil || !errors.Is(err, failure) {
 		t.Fatalf("check bypass: %v %v", result, err)
 	}
@@ -186,13 +231,20 @@ func TestUnknownAccountHasSameLoginErrorsAndLimit(t *testing.T) {
 
 	repo := newFakeRepository()
 	service := NewUserService(repo, security.PlainTextHasher{}, fakeTokens{}, fakeIDs{}, fakeClock{time.Now()})
-	if _, err := service.Register(context.Background(), RegisterInput{Email: "known@example.com", Password: "password", Username: "user"}); err != nil {
+	if _, err := service.Register(context.Background(), RegisterInput{
+		Email:    "known@example.com",
+		Password: "password",
+		Username: "user",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	service.SetLoginThrottler(security.NewMemoryLoginThrottler(2, time.Minute))
 	for i := 0; i < 3; i++ {
 		for _, email := range []string{"known@example.com", "unknown@example.com"} {
-			_, err := service.Login(context.Background(), LoginInput{Email: email, Password: "wrong"})
+			_, err := service.Login(context.Background(), LoginInput{
+				Email:    email,
+				Password: "wrong",
+			})
 			want := domain.ErrInvalidCredentials
 			if i == 2 {
 				want = domain.ErrTooManyRequests
@@ -222,11 +274,20 @@ func TestNonLocalRejectsDemoAndLegacyCredentials(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			user, _ := domain.NewUser(domain.NewUserParams{ID: id, Email: email, Username: username, PasswordHash: hash, Now: time.Now()})
+			user, _ := domain.NewUser(domain.NewUserParams{
+				ID:           id,
+				Email:        email,
+				Username:     username,
+				PasswordHash: hash,
+				Now:          time.Now(),
+			})
 			repo.users[id] = user
 			service := NewUserService(repo, security.NewArgon2IDHasher(), fakeTokens{}, fakeIDs{}, fakeClock{time.Now()})
 			service.SetLocalCredentials(false)
-			if _, err := service.Login(context.Background(), LoginInput{Email: "demo@example.com", Password: "password"}); !errors.Is(err, domain.ErrInvalidCredentials) {
+			if _, err := service.Login(context.Background(), LoginInput{
+				Email:    "demo@example.com",
+				Password: "password",
+			}); !errors.Is(err, domain.ErrInvalidCredentials) {
 				t.Fatalf("unsafe account accepted: %v", err)
 			}
 		})

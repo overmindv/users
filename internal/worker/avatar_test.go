@@ -17,8 +17,9 @@ import (
 )
 
 type avatarQueueFake struct {
-	event              postgresrepo.AvatarEvent
-	completed, retried bool
+	event     postgresrepo.AvatarEvent
+	completed bool
+	retried   bool
 }
 
 func (f *avatarQueueFake) Claim(context.Context) (postgresrepo.AvatarEvent, bool, error) {
@@ -43,7 +44,15 @@ func TestAvatarWorkerVersionedDelivery(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			t.Parallel()
 			file := "file-current"
-			queue := &avatarQueueFake{event: postgresrepo.AvatarEvent{ID: "event", UserID: "owner", FileID: &file, Version: 17, Attempts: 8}}
+			queue := &avatarQueueFake{
+				event: postgresrepo.AvatarEvent{
+					ID:       "event",
+					UserID:   "owner",
+					FileID:   &file,
+					Version:  17,
+					Attempts: 8,
+				},
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPut || r.URL.Path != "/v1/internal/users/owner/avatar-binding/versioned" || r.Header.Get("X-Media-Service-Token") != "fixture-token" {
 					t.Error("wrong internal request")
@@ -61,7 +70,11 @@ func TestAvatarWorkerVersionedDelivery(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			client := media.New(config.Media{URL: server.URL, Token: "fixture-token", Timeout: time.Second})
+			client := media.New(config.Media{
+				URL:     server.URL,
+				Token:   "fixture-token",
+				Timeout: time.Second,
+			})
 			worker := NewAvatar(queue, client, time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			err := worker.runOne(t.Context())
 			if status == 204 {

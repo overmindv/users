@@ -30,14 +30,20 @@ func TestRefreshGraphQL(t *testing.T) {
 	manager.SetRefreshStore(repo)
 	svc := usecase.NewUserService(repo, security.PlainTextHasher{}, manager, refreshIDs{}, graphQLClock{})
 	mux := http.NewServeMux()
-	graphqldelivery.Register(mux, &graphqldelivery.Resolver{Users: svc}, func(next http.Handler) http.Handler { return auth.OptionalHTTP(manager, next) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	graphqldelivery.Register(mux, &graphqldelivery.Resolver{
+		Users: svc,
+	}, func(next http.Handler) http.Handler { return auth.OptionalHTTP(manager, next) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	id := uuid.NewString()
 	response := postGraphQL(t, mux, "", `mutation($input:RegisterInput!){register(input:$input){token refreshToken refreshExpiresAt user{id}}}`, map[string]any{"input": map[string]any{"email": id + "@example.com", "username": "g" + id[:8], "password": "password123", "refreshSession": true}})
 	if len(response.Errors) > 0 {
 		t.Fatalf("register: %+v", response.Errors)
 	}
 	var first struct {
-		Register struct{ Token, RefreshToken, RefreshExpiresAt string }
+		Register struct {
+			Token            string
+			RefreshToken     string
+			RefreshExpiresAt string
+		}
 	}
 	decodeData(t, response.Data, &first)
 	if first.Register.RefreshToken == "" || first.Register.RefreshExpiresAt == "" {
@@ -48,7 +54,10 @@ func TestRefreshGraphQL(t *testing.T) {
 		t.Fatalf("refresh: %+v", response.Errors)
 	}
 	var second struct {
-		RefreshSession struct{ Token, RefreshToken string }
+		RefreshSession struct {
+			Token        string
+			RefreshToken string
+		}
 	}
 	decodeData(t, response.Data, &second)
 	if second.RefreshSession.RefreshToken == first.Register.RefreshToken {
@@ -66,7 +75,10 @@ func TestRefreshGraphQL(t *testing.T) {
 		t.Fatalf("legacy login: %+v", response.Errors)
 	}
 	var legacy struct {
-		Login struct{ RefreshToken, RefreshExpiresAt *string }
+		Login struct {
+			RefreshToken     *string
+			RefreshExpiresAt *string
+		}
 	}
 	decodeData(t, response.Data, &legacy)
 	if legacy.Login.RefreshToken != nil || legacy.Login.RefreshExpiresAt != nil {
@@ -85,7 +97,13 @@ func TestRefreshCancellationAndLogoutRaces(t *testing.T) {
 			pool := throttlePool(t)
 			repo := postgresrepo.NewUserRepository(pool)
 			id := uuid.NewString()
-			user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("c" + id[:8]), PasswordHash: "hash", Now: time.Now()})
+			user, err := domain.NewUser(domain.NewUserParams{
+				ID:           id,
+				Email:        domain.Email(id + "@example.com"),
+				Username:     domain.Username("c" + id[:8]),
+				PasswordHash: "hash",
+				Now:          time.Now(),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

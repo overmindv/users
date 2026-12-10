@@ -80,7 +80,13 @@ func TestSecurityAuditActorAndPassword(t *testing.T) {
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
 	actor := uuid.NewString()
-	u, _ := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("u" + id[:8]), PasswordHash: "old", Now: time.Now()})
+	u, _ := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.com"),
+		Username:     domain.Username("u" + id[:8]),
+		PasswordHash: "old",
+		Now:          time.Now(),
+	})
 	if err := repo.Create(ctx, u); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,13 @@ func TestRecoveryPostgres(t *testing.T) {
 			pool := throttlePool(t)
 			repo := postgresrepo.NewUserRepository(pool)
 			id := uuid.NewString()
-			user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("r" + id[:8]), PasswordHash: "old-hash", Now: time.Now()})
+			user, err := domain.NewUser(domain.NewUserParams{
+				ID:           id,
+				Email:        domain.Email(id + "@example.com"),
+				Username:     domain.Username("r" + id[:8]),
+				PasswordHash: "old-hash",
+				Now:          time.Now(),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +95,13 @@ func TestRecoveryOutboxFencing(t *testing.T) {
 	repo := postgresrepo.NewUserRepository(pool)
 	queue := postgresrepo.NewRecoveryOutbox(pool)
 	id := uuid.NewString()
-	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.com"), Username: domain.Username("q" + id[:8]), PasswordHash: "hash", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.com"),
+		Username:     domain.Username("q" + id[:8]),
+		PasswordHash: "hash",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +177,13 @@ func TestRecoveryChecksExpiryAfterAccountLock(t *testing.T) {
 	pool := throttlePool(t)
 	repo := postgresrepo.NewUserRepository(pool)
 	id := uuid.NewString()
-	user, err := domain.NewUser(domain.NewUserParams{ID: id, Email: domain.Email(id + "@example.org"), Username: domain.Username("r" + id[:8]), PasswordHash: "old", Now: time.Now()})
+	user, err := domain.NewUser(domain.NewUserParams{
+		ID:           id,
+		Email:        domain.Email(id + "@example.org"),
+		Username:     domain.Username("r" + id[:8]),
+		PasswordHash: "old",
+		Now:          time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

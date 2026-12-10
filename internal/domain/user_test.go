@@ -6,36 +6,105 @@ import (
 	"time"
 )
 
-// TestValueObjects проверяет нормализацию и валидацию email, phone и username.
-func TestValueObjects(t *testing.T) {
+func TestEmail(t *testing.T) {
 	t.Parallel()
 
-	if email, err := NewEmail(" User@Example.COM "); err != nil || email.String() != "user@example.com" {
-		t.Fatalf("NewEmail() = %q, %v", email, err)
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr error
+	}{
+		{
+			name:  "lowercase and trim",
+			input: " User@Example.COM ",
+			want:  "user@example.com",
+		},
+		{
+			name:    "invalid address",
+			input:   "broken",
+			wantErr: ErrInvalidEmail,
+		},
 	}
 
-	if _, err := NewEmail("broken"); !errors.Is(err, ErrInvalidEmail) {
-		t.Fatalf("expected ErrInvalidEmail, got %v", err)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			email, err := NewEmail(test.input)
+			if !errors.Is(err, test.wantErr) || (err == nil && email.String() != test.want) {
+				t.Fatalf("NewEmail(%q) = %q, %v; want %q, %v", test.input, email, err, test.want, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestPhone(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr error
+	}{
+		{
+			name:  "international number",
+			input: "+79991234567",
+			want:  "+79991234567",
+		},
+		{
+			name:    "local number",
+			input:   "89991234567",
+			wantErr: ErrInvalidPhone,
+		},
+		{
+			name: "empty number",
+		},
 	}
 
-	if _, err := NewPhone("89991234567"); !errors.Is(err, ErrInvalidPhone) {
-		t.Fatalf("expected ErrInvalidPhone, got %v", err)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			phone, err := NewPhone(test.input)
+			if !errors.Is(err, test.wantErr) || (err == nil && phone.String() != test.want) {
+				t.Fatalf("NewPhone(%q) = %q, %v; want %q, %v", test.input, phone, err, test.want, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestUsername(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr error
+	}{
+		{
+			name:  "lowercase and trim",
+			input: " Alice_1 ",
+			want:  "alice_1",
+		},
+		{
+			name:    "invalid character",
+			input:   "a!",
+			wantErr: ErrInvalidUsername,
+		},
 	}
 
-	if phone, err := NewPhone("+79991234567"); err != nil || phone.String() != "+79991234567" {
-		t.Fatalf("NewPhone() = %q, %v", phone, err)
-	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	if phone, err := NewPhone(""); err != nil || phone.String() != "" {
-		t.Fatalf("empty NewPhone() = %q, %v", phone, err)
-	}
-
-	if username, err := NewUsername(" Alice_1 "); err != nil || username.String() != "alice_1" {
-		t.Fatalf("NewUsername() = %q, %v", username, err)
-	}
-
-	if _, err := NewUsername("a!"); !errors.Is(err, ErrInvalidUsername) {
-		t.Fatalf("expected ErrInvalidUsername, got %v", err)
+			username, err := NewUsername(test.input)
+			if !errors.Is(err, test.wantErr) || (err == nil && username.String() != test.want) {
+				t.Fatalf("NewUsername(%q) = %q, %v; want %q, %v", test.input, username, err, test.want, test.wantErr)
+			}
+		})
 	}
 }
 
@@ -74,7 +143,13 @@ func TestRestoreAndAllProfileFields(t *testing.T) {
 	newBirthDate := birthDate.AddDate(1, 0, 0)
 	newBirthDatePtr := &newBirthDate
 
-	if err := user.UpdateProfile(ProfilePatch{Username: &newUsername, FirstName: &first, LastName: &last, BirthDate: &newBirthDatePtr, Phone: &phone}, now.Add(2*time.Hour)); err != nil {
+	if err := user.UpdateProfile(ProfilePatch{
+		Username:  &newUsername,
+		FirstName: &first,
+		LastName:  &last,
+		BirthDate: &newBirthDatePtr,
+		Phone:     &phone,
+	}, now.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if user.Username() != newUsername || user.LastName() != last || !user.BirthDate().Equal(newBirthDate) {
@@ -82,7 +157,9 @@ func TestRestoreAndAllProfileFields(t *testing.T) {
 	}
 
 	var cleared *time.Time
-	if err := user.UpdateProfile(ProfilePatch{BirthDate: &cleared}, now.Add(3*time.Hour)); err != nil || user.BirthDate() != nil {
+	if err := user.UpdateProfile(ProfilePatch{
+		BirthDate: &cleared,
+	}, now.Add(3*time.Hour)); err != nil || user.BirthDate() != nil {
 		t.Fatalf("clear birth date: %v", err)
 	}
 }
@@ -96,27 +173,44 @@ func TestUserRejectsInvalidNamesOnCreateAndUpdate(t *testing.T) {
 	username, _ := NewUsername("alice")
 	longName := string(make([]rune, 101))
 
-	if _, err := NewUser(NewUserParams{ID: "id", Email: email, Username: username, PasswordHash: "password", FirstName: longName, Now: now}); !errors.Is(err, ErrInvalidName) {
+	if _, err := NewUser(NewUserParams{
+		ID:           "id",
+		Email:        email,
+		Username:     username,
+		PasswordHash: "password",
+		FirstName:    longName,
+		Now:          now,
+	}); !errors.Is(err, ErrInvalidName) {
 		t.Fatalf("expected invalid first name, got %v", err)
 	}
 
-	user, _ := NewUser(NewUserParams{ID: "id", Email: email, Username: username, PasswordHash: "password", Now: now})
+	user, _ := NewUser(NewUserParams{
+		ID:           "id",
+		Email:        email,
+		Username:     username,
+		PasswordHash: "password",
+		Now:          now,
+	})
 	if user.Roles() == nil {
 		t.Fatal("empty user roles must be encoded as an empty slice, not nil")
 	}
 
-	if err := user.UpdateProfile(ProfilePatch{LastName: &longName}, now); !errors.Is(err, ErrInvalidName) {
+	if err := user.UpdateProfile(ProfilePatch{
+		LastName: &longName,
+	}, now); !errors.Is(err, ErrInvalidName) {
 		t.Fatalf("expected invalid last name, got %v", err)
 	}
 
 	future := now.Add(time.Hour)
 	futurePtr := &future
-	if err := user.UpdateProfile(ProfilePatch{BirthDate: &futurePtr}, now); !errors.Is(err, ErrInvalidBirthDate) {
+	if err := user.UpdateProfile(ProfilePatch{
+		BirthDate: &futurePtr,
+	}, now); !errors.Is(err, ErrInvalidBirthDate) {
 		t.Fatalf("expected invalid birth date, got %v", err)
 	}
 }
 
-// TestNewUserRequiresAggregateIdentity проверяет обязательные поля aggregate при создании пользователя.
+// TestNewUserRequiresAggregateIdentity проверяет обязательные поля при создании пользователя.
 func TestNewUserRequiresAggregateIdentity(t *testing.T) {
 	t.Parallel()
 
@@ -182,7 +276,7 @@ func TestNewUserRequiresAggregateIdentity(t *testing.T) {
 	}
 }
 
-// TestUserUpdateAndDelete проверяет обновление профиля и soft delete пользователя.
+// TestUserUpdateAndDelete проверяет обновление профиля и пометку пользователя как удалённого.
 func TestUserUpdateAndDelete(t *testing.T) {
 	t.Parallel()
 
@@ -190,14 +284,23 @@ func TestUserUpdateAndDelete(t *testing.T) {
 	email, _ := NewEmail("user@example.com")
 	username, _ := NewUsername("alice")
 
-	user, err := NewUser(NewUserParams{ID: "id", Email: email, Username: username, PasswordHash: "password", Now: now})
+	user, err := NewUser(NewUserParams{
+		ID:           "id",
+		Email:        email,
+		Username:     username,
+		PasswordHash: "password",
+		Now:          now,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	name := " Alice "
 	phone, _ := NewPhone("+79991234567")
-	if err := user.UpdateProfile(ProfilePatch{FirstName: &name, Phone: &phone}, now.Add(time.Hour)); err != nil {
+	if err := user.UpdateProfile(ProfilePatch{
+		FirstName: &name,
+		Phone:     &phone,
+	}, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -266,7 +369,14 @@ func TestUserRejectsFutureBirthDate(t *testing.T) {
 	email, _ := NewEmail("user@example.com")
 	username, _ := NewUsername("alice")
 
-	_, err := NewUser(NewUserParams{ID: "id", Email: email, Username: username, PasswordHash: "password", BirthDate: &future, Now: now})
+	_, err := NewUser(NewUserParams{
+		ID:           "id",
+		Email:        email,
+		Username:     username,
+		PasswordHash: "password",
+		BirthDate:    &future,
+		Now:          now,
+	})
 	if !errors.Is(err, ErrInvalidBirthDate) {
 		t.Fatalf("expected ErrInvalidBirthDate, got %v", err)
 	}

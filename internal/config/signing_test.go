@@ -12,7 +12,12 @@ func TestSigningConfiguration(t *testing.T) {
 	for _, key := range []string{"JWT_SIGNING_SEED", "JWT_SIGNING_KID", "JWT_OVERLAP_PUBLIC_KEYS", "JWT_AUDIENCE", "JWT_LEGACY_HS256_UNTIL", "JWT_SECRET", "JWT_TTL", "USERS_LOGIN_CONTEXT_SECRET"} {
 		t.Setenv(key, "")
 	}
-	c := Config{JWT: JWT{Secret: "legacy", Issuer: "users"}}
+	c := Config{
+		JWT: JWT{
+			Secret: "legacy",
+			Issuer: "users",
+		},
+	}
 	if err := configureSigning(&c); err != nil || c.LoginContextSecret != "legacy" {
 		t.Fatal(err)
 	}
