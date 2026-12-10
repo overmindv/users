@@ -39,7 +39,7 @@ func (s *Privacy) Prepare(ctx context.Context, actor domain.PrivacyActor, kind, 
 		return domain.PrivacyStart{}, err
 	}
 	if err = s.passwords.Compare(user.PasswordHash(), password); err != nil {
-		return domain.PrivacyStart{}, domain.ErrUnauthorized
+		return domain.PrivacyStart{}, domain.ErrPermissionDenied
 	}
 	raw := make([]byte, 32)
 	if _, err = rand.Read(raw); err != nil {
