@@ -35,6 +35,7 @@ func (c *RecoveryMailCipher) Seal(message domain.RecoveryMessage) ([]byte, error
 		return nil, err
 	}
 
+	// #nosec G407 -- NewGCMWithRandomNonce сам создаёт случайный nonce.
 	return c.aead.Seal(nil, nil, raw, recoveryMailAAD), nil
 }
 
