@@ -12,7 +12,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-var avatarExhausted = promauto.NewGauge(prometheus.GaugeOpts{Name: "users_avatar_outbox_exhausted", Help: "Retained exhausted avatar events, including superseded events."})
+var avatarExhausted = promauto.NewGauge(prometheus.GaugeOpts{
+	Name: "users_avatar_outbox_exhausted",
+	Help: "Retained exhausted avatar events, including superseded events.",
+})
 
 type avatarOutbox interface {
 	Claim(context.Context) (postgresrepo.AvatarEvent, bool, error)

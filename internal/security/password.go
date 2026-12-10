@@ -30,7 +30,12 @@ type Argon2IDHasher struct {
 // NewArgon2IDHasher возвращает hasher с параметрами, рекомендованными для производства (OWASP):
 // 64 MiB памяти, 2 итерации, 2 потока, ключ 32 байта, соль 16 байт.
 func NewArgon2IDHasher() Argon2IDHasher {
-	return Argon2IDHasher{time: 2, memory: 64 * 1024, threads: 2, keyLen: 32}
+	return Argon2IDHasher{
+		time:    2,
+		memory:  64 * 1024,
+		threads: 2,
+		keyLen:  32,
+	}
 }
 
 // Hash вычисляет Argon2id hash пароля с новой случайной солью.
@@ -87,8 +92,9 @@ func (Argon2IDHasher) RequiresUpgrade(stored string) bool {
 }
 
 type argon2Params struct {
-	memory, time uint32
-	threads      uint8
+	memory  uint32
+	time    uint32
+	threads uint8
 }
 
 // decodeArgon2ID разбирает сохранённое значение на параметры, salt и ключ.

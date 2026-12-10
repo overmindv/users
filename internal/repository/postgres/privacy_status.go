@@ -87,7 +87,11 @@ func (r *UserRepository) DeletionLedger(ctx context.Context, after, watermark in
 	if after > watermark {
 		return DeletionLedgerPage{}, domain.ErrPrivacyRequest
 	}
-	result := DeletionLedgerPage{Watermark: watermark, NextAfter: watermark, Events: []json.RawMessage{}}
+	result := DeletionLedgerPage{
+		Watermark: watermark,
+		NextAfter: watermark,
+		Events:    []json.RawMessage{},
+	}
 	rows, err := queryRows(ctx, r.pool, pg.SELECT(ledger.Position, ledger.Event).FROM(ledger).WHERE(ledger.Position.GT(pg.Int(after)).AND(ledger.Position.LT_EQ(pg.Int(watermark)))).
 		ORDER_BY(ledger.Position.ASC()).LIMIT(int64(limit+1)))
 	if err != nil {

@@ -43,7 +43,11 @@ func NewSigningKeys(seed []byte, active string, overlap map[string]string) (*Sig
 		return nil, errors.New("too many signing keys")
 	}
 
-	return &SigningKeys{active: active, private: private, public: public}, nil
+	return &SigningKeys{
+		active:  active,
+		private: private,
+		public:  public,
+	}, nil
 }
 
 func NewSigningManager(keys *SigningKeys, issuer, audience string, lifetime time.Duration, legacySecret string, legacyUntil time.Time) (*Manager, error) {
@@ -98,7 +102,9 @@ func (m *Manager) JWKS() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		result := struct {
 			Keys []publicSigningKey `json:"keys"`
-		}{Keys: []publicSigningKey{}}
+		}{
+			Keys: []publicSigningKey{},
+		}
 		if m.keys != nil {
 			ids := make([]string, 0, len(m.keys.public))
 			for id := range m.keys.public {

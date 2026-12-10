@@ -69,7 +69,14 @@ func (m *Manager) IssueRefreshSession(ctx context.Context, user *domain.User) (d
 		return domain.SessionTokens{}, err
 	}
 
-	return m.signRefreshGrant(id, token, domain.RefreshGrant{User: user, UserID: user.ID(), Roles: user.Roles(), SecurityVersion: version, AccessExpiresAt: accessExpiry, RefreshExpiresAt: refreshExpiry})
+	return m.signRefreshGrant(id, token, domain.RefreshGrant{
+		User:             user,
+		UserID:           user.ID(),
+		Roles:            user.Roles(),
+		SecurityVersion:  version,
+		AccessExpiresAt:  accessExpiry,
+		RefreshExpiresAt: refreshExpiry,
+	})
 }
 
 // RefreshSession потребляет одноразовый credential независимо от срока access JWT.
@@ -95,13 +102,30 @@ func (m *Manager) RefreshSession(ctx context.Context, token string) (domain.Sess
 }
 
 func (m *Manager) signRefreshGrant(id, token string, grant domain.RefreshGrant) (domain.SessionTokens, error) {
-	claims := Claims{Roles: grant.Roles, SessionVersion: grant.SecurityVersion, RegisteredClaims: jwt.RegisteredClaims{ID: id, Subject: grant.UserID, Issuer: m.issuer, IssuedAt: jwt.NewNumericDate(m.now().UTC()), ExpiresAt: jwt.NewNumericDate(grant.AccessExpiresAt)}}
+	claims := Claims{
+		Roles:          grant.Roles,
+		SessionVersion: grant.SecurityVersion,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        id,
+			Subject:   grant.UserID,
+			Issuer:    m.issuer,
+			IssuedAt:  jwt.NewNumericDate(m.now().UTC()),
+			ExpiresAt: jwt.NewNumericDate(grant.AccessExpiresAt),
+		},
+	}
 	access, err := m.sign(claims)
 	if err != nil {
 		return domain.SessionTokens{}, err
 	}
 
-	return domain.SessionTokens{User: grant.User, UserID: grant.UserID, AccessToken: access, AccessExpiresAt: grant.AccessExpiresAt, RefreshToken: token, RefreshExpiresAt: grant.RefreshExpiresAt}, nil
+	return domain.SessionTokens{
+		User:             grant.User,
+		UserID:           grant.UserID,
+		AccessToken:      access,
+		AccessExpiresAt:  grant.AccessExpiresAt,
+		RefreshToken:     token,
+		RefreshExpiresAt: grant.RefreshExpiresAt,
+	}, nil
 }
 
 // RevokeRefreshSession отзывает family даже после истечения access JWT.

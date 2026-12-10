@@ -19,7 +19,12 @@ import (
 )
 
 func Register(mux interface{ Handle(string, http.Handler) }, grants *usecase.ReviewGrants, sessions *auth.Manager, readToken string) {
-	h := handler{grants: grants, sessions: sessions, readDigest: sha256.Sum256([]byte(readToken)), readEnabled: readToken != ""}
+	h := handler{
+		grants:      grants,
+		sessions:    sessions,
+		readDigest:  sha256.Sum256([]byte(readToken)),
+		readEnabled: readToken != "",
+	}
 	mux.Handle("PUT /internal/review-grants/{topic_id}/{user_id}", http.HandlerFunc(h.change))
 	mux.Handle("DELETE /internal/review-grants/{topic_id}/{user_id}", http.HandlerFunc(h.change))
 	mux.Handle("GET /internal/review-grants/{topic_id}", h.internal(h.list))
@@ -91,8 +96,13 @@ func (h handler) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = h.grants.Change(ctx, domain.ReviewGrantChange{
-		ActorID: actor, SessionID: session, SessionVersion: claims.SessionVersion,
-		UserID: user, TopicID: topic, Reason: body.Reason, Grant: r.Method == http.MethodPut,
+		ActorID:        actor,
+		SessionID:      session,
+		SessionVersion: claims.SessionVersion,
+		UserID:         user,
+		TopicID:        topic,
+		Reason:         body.Reason,
+		Grant:          r.Method == http.MethodPut,
 	})
 	if err != nil {
 		writeError(w, err)
@@ -155,7 +165,9 @@ func (h handler) check(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	writeJSON(w, domain.ReviewGrantPage{UserIDs: ids})
+	writeJSON(w, domain.ReviewGrantPage{
+		UserIDs: ids,
+	})
 }
 
 func requestToken(r *http.Request) (string, error) {

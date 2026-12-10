@@ -25,10 +25,13 @@ func New(address string) (*Client, error) {
 		return nil, errors.New("USERS_ENTITIES_URL must be an absolute HTTP(S) URL without credentials, query or fragment")
 	}
 
-	return &Client{base: base, http: &http.Client{
-		Timeout:       1500 * time.Millisecond,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	return &Client{
+		base: base,
+		http: &http.Client{
+			Timeout:       1500 * time.Millisecond,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
 }
 
 func (c *Client) CheckActiveTopic(ctx context.Context, topicID uuid.UUID) error {

@@ -25,7 +25,10 @@ type ReviewGrants struct {
 }
 
 func NewReviewGrants(store ReviewGrantStore, topics ReviewTopicChecker) *ReviewGrants {
-	return &ReviewGrants{store: store, topics: topics}
+	return &ReviewGrants{
+		store:  store,
+		topics: topics,
+	}
 }
 
 func (s *ReviewGrants) Change(ctx context.Context, change domain.ReviewGrantChange) error {
@@ -63,7 +66,9 @@ func (s *ReviewGrants) List(ctx context.Context, topicID, after uuid.UUID, limit
 	if err != nil {
 		return domain.ReviewGrantPage{}, err
 	}
-	page := domain.ReviewGrantPage{UserIDs: ids}
+	page := domain.ReviewGrantPage{
+		UserIDs: ids,
+	}
 	if len(ids) > limit {
 		page.UserIDs = ids[:limit]
 		page.NextAfter = ids[limit-1].String()

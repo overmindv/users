@@ -11,7 +11,9 @@ import (
 
 var recoveryMailAAD = []byte("users-recovery-mail-v1")
 
-type RecoveryMailCipher struct{ aead cipher.AEAD }
+type RecoveryMailCipher struct {
+	aead cipher.AEAD
+}
 
 func NewRecoveryMailCipher(key []byte) (*RecoveryMailCipher, error) {
 	if len(key) != 32 {
@@ -26,7 +28,9 @@ func NewRecoveryMailCipher(key []byte) (*RecoveryMailCipher, error) {
 		return nil, err
 	}
 
-	return &RecoveryMailCipher{aead: aead}, nil
+	return &RecoveryMailCipher{
+		aead: aead,
+	}, nil
 }
 
 func (c *RecoveryMailCipher) Seal(message domain.RecoveryMessage) ([]byte, error) {

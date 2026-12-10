@@ -52,7 +52,9 @@ func (r *UserRepository) lockRefresh(ctx context.Context, tx pgx.Tx, hash []byte
 	if err != nil {
 		return "", domain.RefreshGrant{}, false, err
 	}
-	grant := domain.RefreshGrant{UserID: userID}
+	grant := domain.RefreshGrant{
+		UserID: userID,
+	}
 	grant.User, err = scanUser(queryRow(ctx, tx, selectUser(activeAccount(userID).AND(usableCredentials(r.localCredentials))).FOR(pg.UPDATE())))
 	if errors.Is(err, domain.ErrUserNotFound) {
 		return "", grant, false, domain.ErrUnauthorized

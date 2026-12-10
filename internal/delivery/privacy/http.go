@@ -40,7 +40,13 @@ type handler struct {
 }
 
 func Register(mux interface{ Handle(string, http.Handler) }, service *usecase.Privacy, store Store, sessions Sessions, owners map[string]privacyowner.Endpoint, throttle Throttle, contextSecret string) {
-	h := handler{service: service, store: store, sessions: sessions, owners: map[string][32]byte{}, throttle: throttle}
+	h := handler{
+		service:  service,
+		store:    store,
+		sessions: sessions,
+		owners:   map[string][32]byte{},
+		throttle: throttle,
+	}
 	for name, endpoint := range owners {
 		h.owners[name] = sha256.Sum256([]byte(endpoint.Token))
 	}
@@ -74,7 +80,11 @@ func (h handler) actor(r *http.Request) (domain.PrivacyActor, error) {
 		return domain.PrivacyActor{}, err
 	}
 
-	return domain.PrivacyActor{UserID: claims.Subject, SessionID: claims.ID, Version: claims.SessionVersion}, nil
+	return domain.PrivacyActor{
+		UserID:    claims.Subject,
+		SessionID: claims.ID,
+		Version:   claims.SessionVersion,
+	}, nil
 }
 
 func (h handler) prepare(w http.ResponseWriter, r *http.Request) {

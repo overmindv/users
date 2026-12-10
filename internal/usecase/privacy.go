@@ -23,7 +23,10 @@ type Privacy struct {
 }
 
 func NewPrivacy(store PrivacyStore, passwords PasswordHasher) *Privacy {
-	return &Privacy{store: store, passwords: passwords}
+	return &Privacy{
+		store:     store,
+		passwords: passwords,
+	}
 }
 
 // Prepare требует актуальный пароль; repository повторно проверяет версию под lock.
@@ -47,12 +50,23 @@ func (s *Privacy) Prepare(ctx context.Context, actor domain.PrivacyActor, kind, 
 	}
 	receipt := base64.RawURLEncoding.EncodeToString(raw)
 	digest := sha256.Sum256([]byte(receipt))
-	request, err := s.store.PreparePrivacy(ctx, domain.PrivacyPreparation{ID: uuid.NewString(), UserID: actor.UserID, SessionID: actor.SessionID, Kind: kind, PasswordHash: user.PasswordHash(), SecurityVersion: actor.Version, ReceiptHash: digest[:]})
+	request, err := s.store.PreparePrivacy(ctx, domain.PrivacyPreparation{
+		ID:              uuid.NewString(),
+		UserID:          actor.UserID,
+		SessionID:       actor.SessionID,
+		Kind:            kind,
+		PasswordHash:    user.PasswordHash(),
+		SecurityVersion: actor.Version,
+		ReceiptHash:     digest[:],
+	})
 	if err != nil {
 		return domain.PrivacyStart{}, err
 	}
 
-	return domain.PrivacyStart{Request: request, Receipt: receipt}, nil
+	return domain.PrivacyStart{
+		Request: request,
+		Receipt: receipt,
+	}, nil
 }
 
 func (s *Privacy) Confirm(ctx context.Context, id, receipt string) (domain.PrivacyRequest, error) {

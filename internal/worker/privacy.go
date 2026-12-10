@@ -33,7 +33,12 @@ type Privacy struct {
 }
 
 func NewPrivacy(queue privacyQueue, owners privacyExporter, publisher privacyPublisher, log *slog.Logger) *Privacy {
-	return &Privacy{queue: queue, owners: owners, publisher: publisher, log: log}
+	return &Privacy{
+		queue:     queue,
+		owners:    owners,
+		publisher: publisher,
+		log:       log,
+	}
 }
 
 func (w *Privacy) Run(ctx context.Context) error {

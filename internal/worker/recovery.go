@@ -33,7 +33,12 @@ func NewRecovery(queue RecoveryQueue, cipher RecoveryOpener, sender RecoverySend
 		log = slog.Default()
 	}
 
-	return &Recovery{queue: queue, cipher: cipher, sender: sender, log: log}
+	return &Recovery{
+		queue:  queue,
+		cipher: cipher,
+		sender: sender,
+		log:    log,
+	}
 }
 
 func (w *Recovery) Run(ctx context.Context) error {

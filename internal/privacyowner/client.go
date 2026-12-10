@@ -27,7 +27,13 @@ type Client struct {
 }
 
 func New(endpoints map[string]Endpoint) *Client {
-	return &Client{endpoints: endpoints, http: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Client{
+		endpoints: endpoints,
+		http: &http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 }
 
 func (c *Client) Export(ctx context.Context, owner, userID, cursor, watermark string) (domain.ExportPage, error) {

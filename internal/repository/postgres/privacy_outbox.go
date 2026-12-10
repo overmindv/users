@@ -10,9 +10,11 @@ import (
 )
 
 type DeletionJob struct {
-	ID, UserID, ClaimToken string
-	Payload                []byte
-	Attempts               int
+	ID         string
+	UserID     string
+	ClaimToken string
+	Payload    []byte
+	Attempts   int
 }
 
 var ErrPrivacyLeaseLost = errors.New("privacy lease lost")

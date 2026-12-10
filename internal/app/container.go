@@ -105,7 +105,10 @@ func Build(app *parker.App) error {
 	// GraphQL-транспорт; JWT применяется к /query и /graphql, но не к /playground.
 	graphqldelivery.Register(
 		app.HTTP(),
-		&graphqldelivery.Resolver{Users: users, Recovery: recovery},
+		&graphqldelivery.Resolver{
+			Users:    users,
+			Recovery: recovery,
+		},
 		func(h http.Handler) http.Handler {
 			return auth.LoginClientIP(cfg.LoginContextSecret, auth.OptionalHTTP(jwtManager, h))
 		},

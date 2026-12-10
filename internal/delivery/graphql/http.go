@@ -19,7 +19,9 @@ type Router interface {
 // serve — HTTP middleware поверх GraphQL (JWT-auth и т.п.), оборачивает /query и /graphql,
 // но не /playground. health/ready/metrics и request-id предоставляет parker.
 func Register(router Router, resolver *Resolver, serve func(http.Handler) http.Handler, log *slog.Logger) {
-	graphqlServer := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{Resolvers: resolver}))
+	graphqlServer := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{
+		Resolvers: resolver,
+	}))
 	graphqlServer.SetErrorPresenter(errorPresenter(log))
 
 	query := http.Handler(graphqlServer)

@@ -164,7 +164,19 @@ func confirmDeletion(ctx context.Context, tx pgx.Tx, id, userID string) error {
 			return err
 		}
 	}
-	event := domain.DeletionEvent{EventID: id, EventType: "user.deleted.v1", SchemaVersion: 1, AggregateID: userID, AggregateVersion: version, OccurredAt: time.Now().UTC(), Payload: domain.DeletionPayload{UserID: userID, RequestID: id, Tombstone: true}}
+	event := domain.DeletionEvent{
+		EventID:          id,
+		EventType:        "user.deleted.v1",
+		SchemaVersion:    1,
+		AggregateID:      userID,
+		AggregateVersion: version,
+		OccurredAt:       time.Now().UTC(),
+		Payload: domain.DeletionPayload{
+			UserID:    userID,
+			RequestID: id,
+			Tombstone: true,
+		},
+	}
 	payload, err := json.Marshal(event)
 	if err != nil {
 		return err

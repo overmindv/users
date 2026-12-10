@@ -24,7 +24,9 @@ type AvatarEvent struct {
 	Attempts int
 }
 
-type AvatarOutbox struct{ pool *pgxpool.Pool }
+type AvatarOutbox struct {
+	pool *pgxpool.Pool
+}
 
 var (
 	events = table.UserOutboxEvents.FromSchema("")
@@ -32,7 +34,11 @@ var (
 	pendingState = pg.RawString("'pending'")
 )
 
-func NewAvatarOutbox(pool *pgxpool.Pool) *AvatarOutbox { return &AvatarOutbox{pool: pool} }
+func NewAvatarOutbox(pool *pgxpool.Pool) *AvatarOutbox {
+	return &AvatarOutbox{
+		pool: pool,
+	}
+}
 
 // Claim ограничивает число попыток и всегда читает текущий снимок Users.
 func (r *AvatarOutbox) Claim(ctx context.Context) (AvatarEvent, bool, error) {

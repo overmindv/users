@@ -36,7 +36,14 @@ func NewUserServiceWithMedia(repository UserRepository, passwords PasswordHasher
 
 // NewUserService собирает user usecase из repository, password service, token manager, ID generator и clock.
 func NewUserService(repository UserRepository, passwords PasswordHasher, tokens TokenManager, ids IDGenerator, clock Clock) *UserService {
-	return &UserService{repository: repository, passwords: passwords, tokens: tokens, ids: ids, clock: clock, localCredentials: true}
+	return &UserService{
+		repository:       repository,
+		passwords:        passwords,
+		tokens:           tokens,
+		ids:              ids,
+		clock:            clock,
+		localCredentials: true,
+	}
 }
 
 // SetLoginThrottler задаёт ограничитель попыток входа. nil допустим и отключает лимит.
@@ -321,7 +328,14 @@ func (s *UserService) Update(ctx context.Context, input UpdateUserInput) (*domai
 		return nil, fmt.Errorf("get user for update: %w", err)
 	}
 
-	patch := domain.ProfilePatch{FirstName: input.FirstName, LastName: input.LastName, Timezone: input.Timezone, Locale: input.Locale, PublicName: input.PublicName, LeaderboardVisible: input.LeaderboardVisible}
+	patch := domain.ProfilePatch{
+		FirstName:          input.FirstName,
+		LastName:           input.LastName,
+		Timezone:           input.Timezone,
+		Locale:             input.Locale,
+		PublicName:         input.PublicName,
+		LeaderboardVisible: input.LeaderboardVisible,
+	}
 	if input.Username != nil {
 		value, err := domain.NewUsername(*input.Username)
 		if err != nil {
@@ -447,7 +461,11 @@ func (s *UserService) authResult(ctx context.Context, user *domain.User, refresh
 		return nil, fmt.Errorf("issue token: %w", err)
 	}
 
-	return &AuthResult{User: user, Token: token, ExpiresAt: expiresAt}, nil
+	return &AuthResult{
+		User:      user,
+		Token:     token,
+		ExpiresAt: expiresAt,
+	}, nil
 }
 
 // RequireAdmin проверяет, что actor существует и имеет административные права.

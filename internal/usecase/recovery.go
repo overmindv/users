@@ -32,7 +32,13 @@ type Recovery struct {
 }
 
 func NewRecovery(store RecoveryStore, cipher RecoveryCipher, passwords PasswordHasher, requests, consumes RecoveryThrottle) *Recovery {
-	return &Recovery{store: store, cipher: cipher, passwords: passwords, requests: requests, consumes: consumes}
+	return &Recovery{
+		store:     store,
+		cipher:    cipher,
+		passwords: passwords,
+		requests:  requests,
+		consumes:  consumes,
+	}
 }
 
 // Request не возвращает токен и не раскрывает существование email или срабатывание лимита.
@@ -60,7 +66,11 @@ func (s *Recovery) Request(ctx context.Context, address, purpose, ip string) err
 	}
 	token := base64.RawURLEncoding.EncodeToString(secret)
 	hash := sha256.Sum256([]byte(token))
-	sealed, err := s.cipher.Seal(domain.RecoveryMessage{To: email.String(), Purpose: purpose, Token: token})
+	sealed, err := s.cipher.Seal(domain.RecoveryMessage{
+		To:      email.String(),
+		Purpose: purpose,
+		Token:   token,
+	})
 	if err != nil {
 		return err
 	}

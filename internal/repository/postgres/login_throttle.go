@@ -16,15 +16,22 @@ import (
 
 // LoginThrottler разделяет TTL-счётчики всех реплик в PostgreSQL.
 type LoginThrottler struct {
-	pool                *pgxpool.Pool
-	secret              []byte
-	emailLimit, ipLimit int
-	window              time.Duration
+	pool       *pgxpool.Pool
+	secret     []byte
+	emailLimit int
+	ipLimit    int
+	window     time.Duration
 }
 
 // NewLoginThrottler получает проверенные настройки; секрет общий для всех реплик.
 func NewLoginThrottler(pool *pgxpool.Pool, secret string, emailLimit, ipLimit int, window time.Duration) *LoginThrottler {
-	return &LoginThrottler{pool: pool, secret: []byte(secret), emailLimit: emailLimit, ipLimit: ipLimit, window: window}
+	return &LoginThrottler{
+		pool:       pool,
+		secret:     []byte(secret),
+		emailLimit: emailLimit,
+		ipLimit:    ipLimit,
+		window:     window,
+	}
 }
 
 func (t *LoginThrottler) digest(scope, value string) string {
@@ -48,8 +55,9 @@ func (t *LoginThrottler) Check(ctx context.Context, email, ip string) (bool, err
 	defer func() { _ = tx.Rollback(ctx) }()
 	allowed := true
 	for _, bucket := range []struct {
-		scope, key string
-		limit      int
+		scope string
+		key   string
+		limit int
 	}{
 		{"ip", ip, t.ipLimit},
 		{"email", strings.ToLower(strings.TrimSpace(email)), t.emailLimit},

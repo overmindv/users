@@ -24,7 +24,9 @@ func New(cfg config.Media) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(cfg.URL, "/"),
 		token:   cfg.Token,
-		http:    &http.Client{Timeout: cfg.Timeout},
+		http: &http.Client{
+			Timeout: cfg.Timeout,
+		},
 	}
 }
 
