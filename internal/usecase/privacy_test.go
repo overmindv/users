@@ -45,7 +45,7 @@ func TestPrivacyConfirmationProof(t *testing.T) {
 	store := &privacyStoreFake{user: user}
 	actor := domain.PrivacyActor{UserID: user.ID(), SessionID: uuid.NewString(), Version: 1}
 	service := NewPrivacy(store, security.PlainTextHasher{})
-	if _, err = service.Prepare(t.Context(), actor, "delete", "wrong"); !errors.Is(err, domain.ErrUnauthorized) || store.prepared {
+	if _, err = service.Prepare(t.Context(), actor, "delete", "wrong"); !errors.Is(err, domain.ErrPermissionDenied) || store.prepared {
 		t.Fatal("password bypass", err)
 	}
 	start, err := service.Prepare(t.Context(), actor, "delete", "correct")
