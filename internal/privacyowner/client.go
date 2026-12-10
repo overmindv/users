@@ -68,7 +68,7 @@ func (c *Client) Export(ctx context.Context, owner, userID, cursor, watermark st
 
 func ValidatePage(owner, userID, cursor, watermark string, page domain.ExportPage) error {
 	invalid := errors.New("invalid export page")
-	kinds := map[string][]string{"tasks": {"submission", "attempt", "task_revision", "task_review"}, "recommendations": {"study_activity", "plan", "topic_profile"}, "content": {"draft", "contribution"}, "media": {"file"}, "rating": {"score"}, "feed": {"entry"}, "sandbox": {"execution"}}
+	kinds := map[string][]string{tasksOwner: {"submission", "attempt", "task_revision", "task_review"}, "recommendations": {"study_activity", "plan", "topic_profile"}, "content": {"draft", "contribution"}, "media": {"file"}, "rating": {"score"}, "feed": {"entry"}, "sandbox": {"execution"}}
 	if page.UserID != userID || page.Watermark == "" || len(page.Watermark) > 256 || len(page.NextCursor) > 1024 || (page.NextCursor != "" && page.NextCursor == cursor) || (watermark != "" && page.Watermark != watermark) || len(page.Records) > 100 || page.Records == nil {
 		return invalid
 	}
@@ -76,7 +76,7 @@ func ValidatePage(owner, userID, cursor, watermark string, page domain.ExportPag
 		return invalid
 	}
 	textLimit := 64 << 10
-	if owner == "tasks" {
+	if owner == tasksOwner {
 		textLimit = 256 << 10
 	}
 	for _, record := range page.Records {
