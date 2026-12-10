@@ -10,6 +10,7 @@ import (
 	"github.com/overmindv/users/internal/auth"
 	"github.com/overmindv/users/internal/config"
 	graphqldelivery "github.com/overmindv/users/internal/delivery/graphql"
+	"github.com/overmindv/users/internal/delivery/ratingprofiles"
 	"github.com/overmindv/users/internal/delivery/reviewgrants"
 	usersmedia "github.com/overmindv/users/internal/media"
 	postgresrepo "github.com/overmindv/users/internal/repository/postgres"
@@ -47,6 +48,7 @@ func Build(app *parker.App) error {
 
 	repository := postgresrepo.NewUserRepository(pool)
 	repository.SetLocalCredentials(cfg.Profile == localProfile)
+	ratingprofiles.Register(app.HTTP(), parker.Env("RATING_USERS_TOKEN", ""), repository.RatingProfiles)
 	jwtManager.SetSessionStore(repository)
 	jwtManager.SetRefreshStore(repository)
 	if err := buildPrivacy(app, pool, repository, jwtManager, cfg); err != nil {

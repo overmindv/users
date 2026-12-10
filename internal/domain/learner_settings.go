@@ -65,13 +65,18 @@ func (u *User) LeaderboardVisible() bool { return u.settings.LeaderboardVisible 
 
 // DisplayName никогда не использует email как fallback.
 func (u *User) DisplayName() string {
-	if u.PublicName() {
-		if name := strings.TrimSpace(u.firstName + " " + u.lastName); name != "" {
+	return PublicDisplayName(u.username.String(), u.firstName, u.lastName, u.PublicName())
+}
+
+// PublicDisplayName применяет настройки публичного имени.
+func PublicDisplayName(username, firstName, lastName string, publicName bool) string {
+	if publicName {
+		if name := strings.TrimSpace(firstName + " " + lastName); name != "" {
 			return name
 		}
 	}
 
-	return u.username.String()
+	return username
 }
 
 func (u *User) patchLearnerSettings(p ProfilePatch) (LearnerSettings, error) {
