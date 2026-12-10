@@ -1,6 +1,7 @@
 LOCAL_BIN := $(CURDIR)/bin
 GQLGEN := $(LOCAL_BIN)/gqlgen
-GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
+GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/users?sslmode=disable
 COMPONENT_TEST_DSN ?= $(DATABASE_URL)
 
@@ -51,7 +52,8 @@ $(GQLGEN):
 	GOBIN="$(LOCAL_BIN)" go install github.com/99designs/gqlgen@v0.17.81
 
 $(GOLANGCI_LINT):
-	GOBIN="$(LOCAL_BIN)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+	GOBIN="$(LOCAL_BIN)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	mv "$(LOCAL_BIN)/golangci-lint" "$@"
 
 .PHONY: jet-db jet-generate jet-check
 jet-db:

@@ -1,6 +1,6 @@
 module github.com/overmindv/users
 
-go 1.26.0
+go 1.27.4
 
 require (
 	github.com/99designs/gqlgen v0.17.81
